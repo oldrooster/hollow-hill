@@ -3,7 +3,7 @@
 #   docker build -t hollow-hill .
 #   docker run -d --name hollow-hill -p 8083:80 --restart unless-stopped hollow-hill
 #
-# Then open http://<homelab-address>:8083 on the iPad. (Or use ./deploy.sh.)
+# Then open http://<server-address>:8083 on the iPad. (Or use ./deploy.sh.)
 
 # Step 1: build the game with Node (this part is thrown away afterwards).
 FROM node:24-alpine AS build
@@ -13,6 +13,9 @@ RUN npm ci
 COPY index.html vite.config.js ./
 COPY src ./src
 COPY server ./server
+# The beach house's name (deploy.sh passes it from .env)
+ARG VITE_HOUSE_NAME=
+ENV VITE_HOUSE_NAME=$VITE_HOUSE_NAME
 RUN npm run build
 
 # Step 2: keep only the server and the built files (the dist/ folder).

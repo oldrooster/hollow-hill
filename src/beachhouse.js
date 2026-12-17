@@ -3,7 +3,9 @@ import { makeRng } from './noise.js';
 import { createKit } from './kit.js';
 import { WINTER, SNOW } from './season.js';
 
-// Georgia's house: her own original design, built from its floor plan and 3D model.
+// The beach house: an original design, built from its floor plan and 3D model. The name on its plate
+// and signpost comes from VITE_HOUSE_NAME in .env (see .env.example).
+const NAME = import.meta.env.VITE_HOUSE_NAME || 'The Beach House';
 // Plan directions: +x is the deck and the sea, -z is the bedroom end, +z is the sofa end.
 // It is drawn about a third larger than life so there is room to walk around inside.
 
@@ -364,7 +366,7 @@ export function createBeachHouse(place, terrain, mats, colliders) {
   {
     // On the wall between the door and the timber shelves' end, facing the deck
     const edge = new THREE.MeshLambertMaterial({ color: '#8a6038' });
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 0.04), [edge, edge, edge, edge, lettering('Georgia’s House'), edge]);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 0.04), [edge, edge, edge, edge, lettering(NAME), edge]);
     plate.rotation.y = Math.PI / 2;
     plate.position.set(0.172, 1.75, 3.1);
     plate.castShadow = plate.receiveShadow = true;
@@ -378,7 +380,7 @@ export function createBeachHouse(place, terrain, mats, colliders) {
     const dx = q[0] - p[0], dz = q[1] - p[1], k = 1 / (Math.hypot(dx, dz) || 1);
     const x = p[0] + (dx - dz) * k * 2, z = p[1] + (dz + dx) * k * 2; // two metres along and to one side
     const timber = new THREE.MeshLambertMaterial({ color: '#8a6038' });
-    const board = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.32, 0.06), [timber, timber, timber, timber, lettering('Georgia’s House →'), lettering('← Georgia’s House')]);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.32, 0.06), [timber, timber, timber, timber, lettering(`${NAME} →`), lettering(`← ${NAME}`)]);
     board.position.set(0.35, 1.55, 0.06);
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.1, 8).translate(0, 0.85, 0), timber);
     for (const m of [board, post]) { m.castShadow = m.receiveShadow = true; sign.add(m); }

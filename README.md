@@ -2,7 +2,7 @@
 
 A walkabout in the browser: a procedurally generated island of rolling hills and
 woods, with a wooden mansion you can enter and, at the end of a signposted trail,
-Georgia's House by the sea, built from her own floor plan and 3D model. A second trail leads
+a beach house by the sea, built from a real floor plan and 3D model. A second trail leads
 to the great tree: 130 m tall, ten times the mansion, with a spiral staircase to an elven house.
 Its branches and lights are different in every world. Built with Three.js. Every model and
 animation is generated in code. Surface detail comes from eight material images in
@@ -17,8 +17,10 @@ animation is generated in code. Surface detail comes from eight material images 
 
     ./deploy.sh
 
-This builds an image and pushes it to `registry.cbf.nz/hollow-hill:latest`. The commands to pull and start
-it on the server are at the top of `deploy.sh`. It uses port 8083.
+First copy `.env.example` to `.env` and fill it in: `REGISTRY` is the Docker registry to push to, and
+`VITE_HOUSE_NAME` is the name on the beach house's sign (it defaults to "The Beach House"). `.env` is
+not committed. `deploy.sh` builds an image and pushes it to `$REGISTRY/hollow-hill:latest`. The commands
+to pull and start it on the server are at the top of `deploy.sh`. It uses port 8083.
 
 Without Docker: `npm run build`, then `npm start` (set `PORT` to change the port from 8083).
 
@@ -90,7 +92,7 @@ creatures hunt the player whose game made them. Friends see them all and can fig
 - `?snow=2` sets how much snow falls, from 0 (none) to 2. It also applies to autumn leaves and spring petals.
 - `?quality=high|medium|low|lowest` fixes the detail level. Otherwise it drops automatically when frames run slow.
 - `?start=tree` starts at the foot of the great tree.
-- `?start=beach` starts outside Georgia's House instead of at the mansion.
+- `?start=beach` starts outside the beach house instead of at the mansion.
 - `?hero=archer`, `explorer` or `gardener` picks the hero, the same as the choice on the start screen. The default is the archer, set in `src/hero.js`.
 - `?cloak=a63f3b` sets the archer's colour `?tunic=46659c` the explorer's and `?dress=b8553f` the gardener's, as a hex code without the `#`.
 - `?hunt=10` brings a creature every 10 seconds of night instead of every 30. `?hunt=0` turns the animals off altogether.
@@ -121,7 +123,7 @@ This makes them seamless and keeps only their surface detail. Colours come from 
 | `src/terrain.js` | Island shape, ground colours, path |
 | `src/nature.js` | Trees, rocks, flowers, grass |
 | `src/mansion.js` | House, rooms, furniture and their collision boxes |
-| `src/beachhouse.js` | Georgia's House, its furniture, tree and signs |
+| `src/beachhouse.js` | The beach house, its furniture, tree and signs |
 | `src/greattree.js` | The great tree: staircase, elven house, branches, lights, and how the hero climbs it |
 | `src/site.js` | Picks and levels the spots for the beach house and great tree, routes the trails |
 | `src/kit.js` | Building blocks both houses are made from |
