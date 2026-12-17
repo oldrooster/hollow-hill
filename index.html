@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hollow Hill</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#c9d6dc">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path fill='%23b07a48' d='M16 4 2 16h4v12h20V16h4z'/><path fill='%23f0b45c' d='M13 18h6v10h-6z'/></svg>">
+<style>
+  :root { --ink: #2c2218; --paper: #f6ecd6; --edge: max(18px, env(safe-area-inset-left)); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #c9d6dc;
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; color: var(--paper);
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  [hidden] { display: none !important; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: 0; }
+  #title { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start;
+    padding: 6vh max(6vw, env(safe-area-inset-right)) max(7vh, env(safe-area-inset-bottom)) max(6vw, env(safe-area-inset-left));
+    background: linear-gradient(to top, rgb(30 22 14 / .72), rgb(30 22 14 / .12) 55%, transparent); transition: opacity .6s; }
+  .playing #title { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .6s, visibility 0s .6s; }
+  h1 { margin: 0; font-size: clamp(3rem, 10vw, 7rem); font-weight: 500; line-height: .95; letter-spacing: -.02em; }
+  #title p { margin: .9rem 0 1.5rem; max-width: 34rem; font-size: 1.12rem; line-height: 1.5; }
+  kbd { font: inherit; font-size: .92em; padding: .05em .45em; border: 1px solid rgb(246 236 214 / .5); border-radius: 4px; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible { outline: 3px solid #ffd58a; outline-offset: 3px; }
+  #play { background: var(--paper); color: var(--ink); font-size: 1.25rem; padding: .8em 1.7em; border-radius: 6px; }
+  #play:hover { background: #fff; }
+  #go, #join { display: flex; flex-wrap: wrap; gap: .8rem; align-items: stretch; }
+  #join:empty { display: none; }
+  #join button { background: #ffd58a; color: var(--ink); font-size: 1.15rem; padding: .5em 1.3em; border-radius: 6px; text-align: left; }
+  #join button:hover { background: #ffe2ab; }
+  #join small { display: block; font-size: .8em; opacity: .8; }
+  #notice { position: fixed; left: 50%; top: calc(max(14px, env(safe-area-inset-top)) + 62px); transform: translateX(-50%); max-width: 90vw; padding: .6em 1.1em; border-radius: 8px;
+    background: rgb(30 22 14 / .72); opacity: 0; transition: opacity .4s; pointer-events: none; }
+  #notice.on { opacity: 1; }
+  .choice { display: flex; gap: 4px; margin-bottom: 1.2rem; padding: 4px; border-radius: 8px; background: rgb(30 22 14 / .55); }
+  .choice button { background: none; font-size: 1.05rem; padding: .55em 1.2em; min-height: 44px; border-radius: 5px; }
+  .choice button:hover { background: rgb(246 236 214 / .15); }
+  .choice button[aria-pressed="true"] { background: var(--paper); color: var(--ink); }
+  #options { display: flex; flex-wrap: wrap; gap: 0 .8rem; }
+  #day-choice button { white-space: nowrap; }
+  #day-choice span { align-self: center; padding: 0 .55em 0 .7em; opacity: .85; }
+  .friendly #hud { display: none !important; }
+  #madness[aria-pressed="true"] { background: #9e2a22; color: #fff2e8; }
+  #chooser { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 1.6rem; }
+  #color-label { margin-bottom: .45rem; font-size: 1rem; }
+  #swatches { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 1.2rem -6px; }
+  #swatches button, #swatches label { position: relative; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: none; cursor: pointer; }
+  #swatches button::before, #swatches label::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--dye);
+    border: 2px solid rgb(246 236 214 / .55); transition: inset .15s; }
+  #swatches label::before { background: conic-gradient(#c9504a, #d8a23e, #7a9b4c, #3f8a8f, #4e66a8, #8c5596, #c9504a); }
+  #swatches :hover::before { border-color: var(--paper); }
+  #swatches [aria-pressed="true"]::before, #swatches .on::before { inset: 3px; border: 4px solid var(--paper); }
+  #swatches label:focus-within { outline: 3px solid #ffd58a; }
+  #swatches input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  @media (max-width: 600px) { .choice button, #season button { padding: .55em .65em; font-size: 1rem; } #title .choice { max-width: 100%; } }
+  @media (max-height: 700px) { h1 { font-size: 3rem; } #title p { margin: .5rem 0 .9rem; font-size: 1rem; } .choice, #swatches { margin-bottom: .7rem; } }
+  @media (prefers-reduced-motion: reduce) { #swatches *::before { transition: none; } }
+  .touch .for-keys { display: none; }
+  .touch h1 { margin-bottom: 1.5rem; }
+  #world { position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); display: flex; align-items: center; gap: .7rem;
+    font-size: .95rem; padding: .35rem .4rem .35rem .85rem; border-radius: 8px; background: rgb(30 22 14 / .5); }
+  #seed { -webkit-user-select: text; user-select: text; }
+  #new-world, #clock { background: rgb(246 236 214 / .18); padding: .6em .9em; border-radius: 5px; }
+  #clock { font-variant-numeric: tabular-nums; min-width: 4.6em; }
+  #sky-panel { position: fixed; top: calc(max(14px, env(safe-area-inset-top)) + 58px); right: max(16px, env(safe-area-inset-right)); width: 250px;
+    padding: 1rem; display: grid; gap: .9rem; font-size: .95rem; border-radius: 8px; background: rgb(30 22 14 / .72); }
+  #sky-panel label { display: grid; gap: .4rem; }
+  #sky-panel input { width: 100%; height: 30px; margin: 0; accent-color: #ffd58a; touch-action: none; }
+  #sky-panel select { font: inherit; font-size: 1rem; padding: .5em; border: 0; border-radius: 5px; background: var(--paper); color: var(--ink); }
+  #sky-panel :focus-visible { outline: 3px solid #ffd58a; outline-offset: 2px; }
+  #stick { position: fixed; left: 0; top: 0; pointer-events: none; }
+  #stick::before { content: ""; position: absolute; width: 136px; height: 136px; margin: -68px; border-radius: 50%;
+    border: 2px solid rgb(246 236 214 / .6); background: rgb(30 22 14 / .2); }
+  #knob { position: absolute; width: 58px; height: 58px; margin: -29px; border-radius: 50%; background: rgb(246 236 214 / .8); }
+  #jump { display: none; position: fixed; right: calc(34px + env(safe-area-inset-right)); bottom: calc(44px + env(safe-area-inset-bottom)); width: 104px; height: 104px;
+    border-radius: 50%; font-size: 1.15rem; background: rgb(30 22 14 / .42); border: 2px solid rgb(246 236 214 / .6); touch-action: none; }
+  #jump.down { background: rgb(246 236 214 / .5); color: var(--ink); }
+  .touch.playing #jump { display: block; }
+  #act { display: none; position: fixed; right: calc(28px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); padding: .7em 1.2em;
+    border-radius: 8px; font-size: 1.05rem; background: rgb(30 22 14 / .5); touch-action: none; }
+  .playing #act { display: block; }
+  #act.down { background: rgb(246 236 214 / .5); color: var(--ink); }
+  #act kbd { margin-left: .5em; }
+  .touch #act { right: calc(34px + env(safe-area-inset-right)); bottom: calc(164px + env(safe-area-inset-bottom)); width: 104px; height: 104px; padding: 0; border-radius: 50%;
+    font-size: 1.15rem; background: rgb(30 22 14 / .42); border: 2px solid rgb(246 236 214 / .6); }
+  .touch #act.down { background: rgb(246 236 214 / .5); }
+  @media (max-height: 480px) { .touch #act { right: calc(150px + env(safe-area-inset-right)); bottom: calc(44px + env(safe-area-inset-bottom)); } }
+  @media (max-width: 720px) { #hud { top: calc(max(14px, env(safe-area-inset-top)) + 54px) !important; } #notice { top: calc(max(14px, env(safe-area-inset-top)) + 112px); } }
+  #hud { position: fixed; left: var(--edge); top: max(14px, env(safe-area-inset-top)); display: none; gap: 8px; pointer-events: none; }
+  .playing #hud { display: flex; }
+  #hearts { display: flex; gap: 3px; padding: .4rem .55rem; border-radius: 8px; background: rgb(30 22 14 / .5); }
+  #score-box { display: flex; align-items: center; gap: .35em; padding: 0 .8rem; border-radius: 8px; background: rgb(30 22 14 / .5); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+  #score-box span:first-child { color: #ffd58a; }
+  #score.pop { animation: pop .45s; display: inline-block; }
+  #hearts svg { width: 26px; height: 26px; fill: #e0463a; stroke: #f6ecd6; stroke-width: 1.4; transition: fill .3s; }
+  #hearts svg.lost { fill: rgb(246 236 214 / .12); stroke: rgb(246 236 214 / .45); }
+  #hearts svg.pop { animation: pop .45s; }
+  @keyframes pop { 30% { transform: scale(1.45); } }
+  #hurt { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 40%, rgb(150 0 0 / .6)); opacity: 0; transition: opacity .6s; }
+  #hurt.on { opacity: 1; transition: none; }
+  #hunted { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 5vw; text-align: center; pointer-events: none;
+    font-size: clamp(2rem, 6.5vw, 4.4rem); font-style: italic; letter-spacing: .1em; color: #efe2d2;
+    text-shadow: 0 0 6px #000, 0 0 30px rgb(120 0 0 / .95), 0 0 70px rgb(120 0 0 / .7); opacity: 0; transition: opacity 1.1s; }
+  #hunted.on { opacity: 1; transition: opacity .35s; }
+  @media (prefers-reduced-motion: reduce) { #hearts svg.pop { animation: none; } }
+  #stats { position: fixed; left: var(--edge); top: calc(max(14px, env(safe-area-inset-top)) + 52px); font: 13px ui-monospace, monospace; padding: .4em .6em; background: rgb(30 22 14 / .6); border-radius: 5px; pointer-events: none; }
+</style>
+</head>
+<body>
+<script>
+  // Decided before anything is drawn, so an iPad never flashes up keyboard help. iPads can call
+  // themselves Macs, and look like a mouse device with a trackpad attached; no real Mac has a touch screen.
+  if (matchMedia('(pointer: coarse)').matches || /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1))
+    document.body.classList.add('touch');
+</script>
+<canvas id="game"></canvas>
+<div id="stick" hidden><div id="knob"></div></div>
+<div id="hurt"></div>
+<div id="hunted" role="alert"></div>
+<div id="hud"><div id="hearts" role="img"></div><div id="score-box" aria-label="Creatures defeated"><span aria-hidden="true">✦</span> <span id="score">0</span></div></div>
+<div id="notice" role="status"></div>
+<button id="jump" type="button">Jump</button>
+<button id="act" type="button"><span id="act-label"></span><kbd class="for-keys">F</kbd></button>
+<main id="title">
+  <h1>Hollow Hill</h1>
+  <p class="for-keys"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> to walk, <kbd>Shift</kbd> to run, <kbd>Space</kbd> to jump. Click, then move the mouse to look around. Click again, or press <kbd>F</kbd>, to use her bow, sword or slingshot. Something hunts you here.</p>
+  <div id="chooser" hidden>
+    <div id="heroes" class="choice" role="group" aria-label="Hero">
+      <button type="button" data-hero="archer">Archer</button>
+      <button type="button" data-hero="explorer">Explorer</button>
+      <button type="button" data-hero="gardener">Gardener</button>
+    </div>
+    <div role="group" aria-labelledby="color-label">
+      <div id="color-label"></div>
+      <div id="swatches"></div>
+    </div>
+  </div>
+  <div id="season" class="choice" role="group" aria-label="Season">
+    <button type="button" data-season="spring">Spring</button>
+    <button type="button" data-season="summer">Summer</button>
+    <button type="button" data-season="autumn">Autumn</button>
+    <button type="button" data-season="winter">Winter</button>
+  </div>
+  <div id="options">
+    <div id="day-choice" class="choice" role="group" aria-label="Length of a full day and night">
+      <span>Day</span>
+      <button type="button" data-day="120">2 min</button>
+      <button type="button" data-day="300">5 min</button>
+      <button type="button" data-day="600">10 min</button>
+      <button type="button" data-day="1200">20 min</button>
+    </div>
+    <div class="choice" role="group" aria-label="Nights">
+      <button id="friendly" type="button" aria-pressed="false" title="The animals stay as they are by day, all night long">Friendly</button>
+      <button id="madness" type="button" aria-pressed="false" title="Every season's creatures at once, and one of each comes at every count">Madness</button>
+    </div>
+  </div>
+  <span id="loading" role="status">Growing the hills…</span>
+  <div id="go"><button id="play" type="button" hidden>Start walking</button><div id="join" aria-live="polite"></div></div>
+</main>
+<div id="world"><span>World <span id="seed"></span><span id="company"></span></span><button id="clock" type="button" aria-label="Time of day settings" aria-expanded="false" aria-controls="sky-panel"></button><button id="new-world" type="button">New world</button></div>
+<section id="sky-panel" aria-label="Time of day" hidden>
+  <label>Time of day <input id="hour" type="range" min="0" max="23.95" step="0.05"></label>
+  <label>Length of a full day <select id="day-length"></select></label>
+  <span class="for-keys">Press <kbd>T</kbd> to skip ahead an hour.</span>
+</section>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
