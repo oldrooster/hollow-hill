@@ -3,8 +3,9 @@
 A walkabout in the browser: a procedurally generated island of rolling hills and
 woods, with a wooden mansion you can enter and, at the end of a signposted trail,
 a beach house by the sea, built from a real floor plan and 3D model. A second trail leads
-to the great tree: 130 m tall, ten times the mansion, with a spiral staircase to an elven house.
-Its branches and lights are different in every world. Built with Three.js. Every model and
+to the great tree, with a spiral staircase to an elven house. Its size (about 40–130 m), branches
+and lights are different in every world. Under the island, 3 to 5 small stone huts lead down stairs
+into dim, lantern-lit tunnels that meet in a domed chamber. Built with Three.js. Every model and
 animation is generated in code. Surface detail comes from eight material images in
 `src/textures/`, made with Gemini; they are part of the build, so no API key is needed.
 
@@ -43,16 +44,17 @@ Anyone who can open the game's address can join. The server stores nothing and a
 | Walk | W A S D or arrow keys | Drag on the left |
 | Run  | Hold Shift | Push the stick to its edge |
 | Jump | Space (hold for a higher jump) | Jump button |
-| Shoot, swing or fling | Click, or F (hold to repeat) | Shoot / Swing / Fling button |
+| Shoot, swing, fling or throw | Click, or F (hold to repeat) | Shoot / Swing / Fling / Throw button |
 | Look | Click, then move the mouse (Esc frees it) | Drag on the right |
 | Zoom | Mouse wheel | not available |
 | Time of day | Clock button, top right, or T to skip an hour | Clock button, top right |
 
 The archer shoots where the camera looks, aimed a little high so the arrow can drop. Look up for a
-longer shot. Arrows stay where they land for 30 seconds. The explorer swings her sword in a half-circle
+longer shot. Arrows fly fast and leave a fading streak, and stay where they land for 30 seconds. The explorer swings her sword in a half-circle
 in front of her, and back the other way if you press again, with a short pause between cuts. The
 gardener takes a pumpkin from the sack at her hip, draws her slingshot and flings it: slow, but each
-pumpkin bursts with a big orange splat. None of them can hurt another player.
+pumpkin bursts with a big orange splat that catches everything within 3 m. The ninja throws spinning
+stars, one from each hand in turn, about three a second. None of them can hurt another player.
 
 ### Animals by day, hunters by night
 
@@ -66,22 +68,47 @@ nightfall each one shudders, bursts apart and turns into something that hunts yo
 | Summer | A bumblebee drifting about | A flying killer bee, spiked, with shark's teeth and a long stinger |
 | Autumn | A squirrel hopping about | A big skeletal squirrel with a burning tail, sharp teeth and long claws. It dashes about 5 m at a time, zig-zagging, and freezes between dashes |
 | Winter | A snowman, standing still | A cracked, rabid snowman that shuffles after you and throws snowballs |
+| Spring (also) | A little peach bunny, hopping | A huge, muscular grey bunny standing upright, with buck teeth and red eyes. It walks slowly, but leaps at you from up to 9 m away |
+
+In spring the herd is half fawns and half bunnies.
 
 "You are being hunted" shows briefly at nightfall and whenever another one appears at least 100 m
 away, every 30 seconds of night. Each night you get through without being caught brings them 5
-seconds sooner the next night, down to every 5 seconds. Hunters come in three strengths: half have
-3 hit points; some have 4, with a light red shade, 1.2 times the size and 1.2 times the speed; and
-some have 5, a deeper red, 1.5 times the size and 1.3 times the speed. An arrow or a sword cut takes
-1 hit point and a pumpkin 3, and the blow that finishes one earns a point. A blow or snowball that lands costs a
-heart. With no hearts left you fall, and a few seconds later you get up at the start with full
-hearts. At dawn they turn back, so the herd grows night by night (up to 16).
+seconds sooner the next night, down to every 5 seconds. Hunters can't follow you down into the
+tunnels, though they wait above. Hunters come in three strengths: half have 3 hit points; some have
+4, with a light red shade, 1.2 times the size and 1.2 times the speed; and some have 5, a deeper red,
+1.5 times the size and 1.3 times the speed. A star or a sword cut takes 1 hit point, an arrow 2 and a
+pumpkin 3 (to everything in the splat), and the blow that finishes one earns a point. A blow,
+snowball or web that lands costs a heart. With no hearts left you fall, and a few seconds later you
+get up at the start with full hearts. At dawn they turn back, and 10 more animals wander onto the
+island for each player, so the herd grows day by day (up to 80 for each player).
 
 On the start screen, **Day** sets how long a full day and night lasts. **Friendly** keeps the
-animals as they are all night (no hunters, no hearts). **Madness** is the opposite: the herd mixes
-all four seasons' animals, and at every count one of each kind of hunter appears (up to 24).
+animals as they are all night (no hunters, no hearts, no spiders). **Madness** is the opposite: the
+herd mixes all five kinds of animal, and at every count one of each kind of hunter appears. Each
+dawn brings 5 of each kind for each player (up to 120).
 
 Each animal belongs to one player: the first player in a world brings the herd, and night-time
 creatures hunt the player whose game made them. Friends see them all and can fight them too.
+
+### The brood mother
+
+Every night a huge spider, the brood mother, wakes in the domed chamber where the tunnels meet. She
+stays in the middle of the chamber and goes for whoever is nearest down in the tunnels: she bites
+anyone who comes within about 4 m, and spits webs further off. A web costs a heart and slows you to
+under half speed for 5 seconds. She has 20 hit points on the first night and 5 more each night after,
+times 1.4 for each player in the world (and again whenever someone joins while she is awake). Her
+health shows as a bar at the bottom of the screen while you are near her. Whoever kills her earns 10
+points, and she stays dead until the next night.
+
+Every 5 seconds a spiderling hatches beside her (up to 16 at a time). It has 3 hit points, and makes
+its way up one of the passages, picked at random, biting any player it sees on the way. Once out of
+the hut it hunts a player picked at random, like the other creatures. At dawn all the spiders die.
+In a shared world, the player who has been there longest wakes her; if they leave, the next longest
+does.
+
+The panel under the hearts keeps a tally for each player of the creatures they have killed and the
+times they have fallen.
 
 ## Address options
 
@@ -93,8 +120,8 @@ creatures hunt the player whose game made them. Friends see them all and can fig
 - `?quality=high|medium|low|lowest` fixes the detail level. Otherwise it drops automatically when frames run slow.
 - `?start=tree` starts at the foot of the great tree.
 - `?start=beach` starts outside the beach house instead of at the mansion.
-- `?hero=archer`, `explorer` or `gardener` picks the hero, the same as the choice on the start screen. The default is the archer, set in `src/hero.js`.
-- `?cloak=a63f3b` sets the archer's colour `?tunic=46659c` the explorer's and `?dress=b8553f` the gardener's, as a hex code without the `#`.
+- `?hero=archer`, `explorer`, `gardener` or `ninja` picks the hero, the same as the choice on the start screen. The default is the archer, set in `src/hero.js`.
+- `?cloak=a63f3b` sets the archer's colour, `?tunic=46659c` the explorer's, `?dress=b8553f` the gardener's and `?suit=33363f` the ninja's, as a hex code without the `#`.
 - `?hunt=10` brings a creature every 10 seconds of night instead of every 30. `?hunt=0` turns the animals off altogether.
 - `?herd=4` starts with 4 animals instead of 10.
 - `?friendly=1` is the same as Friendly, and `?madness=1` the same as Madness.
@@ -125,6 +152,7 @@ This makes them seamless and keeps only their surface detail. Colours come from 
 | `src/mansion.js` | House, rooms, furniture and their collision boxes |
 | `src/beachhouse.js` | The beach house, its furniture, tree and signs |
 | `src/greattree.js` | The great tree: staircase, elven house, branches, lights, and how the hero climbs it |
+| `src/tunnels.js` | Plans the tunnels from the seed; builds the huts, stairs, passages, chamber and lanterns; keeps you inside them |
 | `src/site.js` | Picks and levels the spots for the beach house and great tree, routes the trails |
 | `src/kit.js` | Building blocks both houses are made from |
 | `server/worlds.js` | Who is in which world; passes movements and the clock between players |
@@ -137,10 +165,12 @@ This makes them seamless and keeps only their surface detail. Colours come from 
 | `src/hero-archer.js` | The archer: hair, tunic, bow and quiver |
 | `src/hero-explorer.js` | The first hero: hat, braids and backpack |
 | `src/hero-gardener.js` | The gardener: straw hat, apron, pumpkin sack and slingshot |
-| `src/arrows.js` | Arrow and pumpkin flight, what arrows stick into, and pumpkin splats |
+| `src/hero-ninja.js` | The ninja: mask, headband, sash, sword on her back and throwing stars |
+| `src/arrows.js` | Arrow, star and pumpkin flight, arrow streaks, what they stick into, and pumpkin splats |
 | `src/pose.js` | Arm reach for the bow and sword moves |
 | `src/creature.js` | The day-to-night change, gore, snowballs, wandering and hunting, friends' copies |
-| `src/creature-spring.js`, `-summer.js`, `-autumn.js`, `-winter.js` | Each season's animal and what it becomes |
+| `src/creature-spring.js`, `-summer.js`, `-autumn.js`, `-winter.js`, `-bunny.js` | Each animal and what it becomes |
+| `src/creature-spider.js` | The brood mother and her spiderlings, and their webs |
 | `src/creature-kit.js` | Shapes shared by the creatures |
 | `src/health.js`, `src/bars.js` | Hearts in the corner, and hit-point pips over heads |
 | `src/player.js` | Movement, jumping, follow camera |

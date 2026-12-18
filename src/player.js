@@ -4,6 +4,7 @@ import { clamp } from './noise.js';
 const WALK = 3.2, RUN = 6.6, GRAVITY = 19, JUMP = 7;
 const MAX_FALL = 26; // also keeps long drops from skipping past a thin step
 const RADIUS = 0.34, HEIGHT = 1.8, STEP = 1 / 120;
+const SLOWED = 0.4; // her speed while webbed
 const MIN_GROUND = -0.45; // how far the hero may wade into the sea
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
@@ -15,6 +16,7 @@ export function createPlayer(terrain, colliders, start) {
     aim: null, // a direction to face instead of where she is going, which also slows her to a walk
     position, velocity, visual: position.clone(), facing: start.yaw + Math.PI, speed: 0, turnRate: 0,
     grounded: true, landed: 0, groundY: position.y, groundNormal: new THREE.Vector3(0, 1, 0),
+    slowed: 0, // seconds left caught in a web, at under half speed
   };
   let coyote = 0, buffer = 0, held = false, leftover = 0;
 
@@ -22,7 +24,7 @@ export function createPlayer(terrain, colliders, start) {
     // Desired velocity relative to the camera
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     const size = Math.min(1, Math.hypot(input.x, input.y));
-    const top = (input.run && player.aim === null ? RUN : WALK) * size;
+    const top = (input.run && player.aim === null ? RUN : WALK) * size * (player.slowed > 0 ? SLOWED : 1);
     const n = Math.hypot(input.x, input.y) || 1;
     const wx = ((fx * input.y - fz * input.x) / n) * top, wz = ((fz * input.y + fx * input.x) / n) * top;
     const k = damp(player.grounded ? 11 : 3.5, dt);
@@ -49,7 +51,8 @@ export function createPlayer(terrain, colliders, start) {
     const slope = Math.hypot(gx, gz);
     const tooDeep = there < MIN_GROUND && there < here;
     const tooSteep = slope > 1.1 && there > here && position.y < there + 0.1;
-    if ((tooDeep || tooSteep) && slope > 1e-4) {
+    const below = terrain.inTunnel(ox, position.y + 0.5, oz); // in a hut or down a tunnel, the hills don't matter
+    if ((tooDeep || tooSteep) && slope > 1e-4 && !below) {
       // Keep only the part of the move that runs along the contour.
       const ux = gx / slope, uz = gz / slope;
       const along = (position.x - ox) * ux + (position.z - oz) * uz;
@@ -64,7 +67,7 @@ export function createPlayer(terrain, colliders, start) {
 
     // Vertical movement
     const ceiling = velocity.y > 0 ? colliders.ceilingOver(position, RADIUS, HEIGHT) : Infinity;
-    const ground = colliders.groundUnder(position, RADIUS, terrain.heightAt(position.x, position.z));
+    const ground = colliders.groundUnder(position, RADIUS, terrain.floorAt(position.x, position.z, position.y));
     player.groundY = ground;
     if (player.grounded) {
       if (position.y - ground < 0.45) position.y = ground; // follow slopes and steps down
@@ -87,6 +90,7 @@ export function createPlayer(terrain, colliders, start) {
 
   player.update = (dt, input, yaw) => {
     player.landed = 0;
+    player.slowed = Math.max(0, player.slowed - dt);
     const sx = position.x, sz = position.z;
     leftover += dt;
     let ran = 0;
@@ -135,7 +139,7 @@ export function createCameraRig(camera, terrain, colliders, isInside) {
     let want = inside ? Math.min(rig.zoom, 3.4) : rig.zoom;
     want = colliders.castCamera(pivot, dir, want, 0.2);
     for (let d = 0.6; d < want; d += 0.3)
-      if (pivot.y + dir.y * d < terrain.heightAt(pivot.x + dir.x * d, pivot.z + dir.z * d) + 0.3) {
+      if (pivot.y + dir.y * d < terrain.floorAt(pivot.x + dir.x * d, pivot.z + dir.z * d, pivot.y + dir.y * d) + 0.3) {
         want = Math.max(0.5, d - 0.3);
         break;
       }

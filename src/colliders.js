@@ -11,10 +11,11 @@ export function createColliders() {
 
   return {
     boxes,
-    addCylinder(x, z, r, top) {
+    // `bottom`, if given, is how far down it reaches: the tunnels pass beneath trees and rocks.
+    addCylinder(x, z, r, top, bottom = -Infinity) {
       const k = key(x, z);
       if (!cylinders.has(k)) cylinders.set(k, []);
-      cylinders.get(k).push({ x, z, r, top });
+      cylinders.get(k).push({ x, z, r, top, bottom });
     },
     addShape: (shape) => shapes.push(shape),
     // `camera: false` marks things the camera may pass through, such as furniture.
@@ -29,7 +30,7 @@ export function createColliders() {
         for (let dz = -1; dz <= 1; dz++)
           for (const c of cylinders.get(key(p.x + dx * CELL, p.z + dz * CELL)) ?? []) {
             const ox = p.x - c.x, oz = p.z - c.z, d = Math.hypot(ox, oz) || 1e-4, r = c.r + radius;
-            if (d < r && p.y + STEP_UP < c.top) {
+            if (d < r && p.y + STEP_UP < c.top && p.y + height > c.bottom) {
               p.x = c.x + (ox / d) * r;
               p.z = c.z + (oz / d) * r;
             }

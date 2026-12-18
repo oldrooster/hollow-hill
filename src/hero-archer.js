@@ -386,7 +386,8 @@ export const archer = {
 
 // --- Shooting ---
 // Seconds from the start: hand to the quiver, arrow to the string, full draw, loose, and back to rest
-const FETCH = 0.2, NOCK = 0.42, DRAWN = 0.76, LOOSE = 0.86, LOWER = 1.04, DONE = 1.34;
+// Seconds into a shot; all 1.5 times quicker than her first, slower draw
+const QUICK = 1.5, FETCH = 0.2 / QUICK, NOCK = 0.42 / QUICK, DRAWN = 0.76 / QUICK, LOOSE = 0.86 / QUICK, LOWER = 1.04 / QUICK, DONE = 1.34 / QUICK;
 const RIGHT = V(1, 0, 0), UP = V(0, 1, 0), FORWARD = V(0, 0, 1);
 
 function shooting({ root, hips, torso, head, armL, armR, bow, hair, setString, GRIP_TO_STRING, meet, quiver, quiverDown, stringSide, limbUp }) {
@@ -423,7 +424,7 @@ function shooting({ root, hips, torso, head, armL, armR, bow, hair, setString, G
         return;
       }
       rise += (action.aim.rise - rise) * Math.min(1, dt * 18);
-      const w = ease(time / 0.2) * (1 - ease((time - LOWER) / (DONE - LOWER)));
+      const w = ease(time / (0.2 / QUICK)) * (1 - ease((time - LOWER) / (DONE - LOWER)));
       const loosed = time >= LOOSE, toString = ease((time - FETCH) / (NOCK - FETCH));
       const draw = loosed ? 0 : ease((time - NOCK) / (DRAWN - NOCK));
       aim.set(0, Math.sin(rise), Math.cos(rise));

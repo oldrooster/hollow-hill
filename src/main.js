@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { loadTextures } from './textures.js';
-import { makeRng, makeNoise, clamp } from './noise.js';
+import { makeRng, makeNoise, clamp, lerp } from './noise.js';
 import { createTerrain, SPAWN_Z } from './terrain.js';
 import { createSky, createWater } from './sky.js';
 import { createDayCycle, numberParam, DAY_SECONDS, START_HOUR } from './daycycle.js';
@@ -19,8 +19,9 @@ import { createInput } from './input.js';
 import { createNet } from './net.js';
 import { createOthers } from './others.js';
 import { createArrows } from './arrows.js';
-import { createHunters, createStrangers, KINDS, KIND } from './creature.js';
+import { createHunters, createStrangers, HERD_KINDS, SEASON_KINDS } from './creature.js';
 import { createHealth, HEARTS } from './health.js';
+import { createTunnels } from './tunnels.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -87,11 +88,18 @@ async function start() {
     $('loading').textContent = `Joining world ${seed}…`;
   }
   let others = null, begin = null, panel = null, playing = false, hunters = null, strangers = null;
+  const tallied = (id, s) => { if (s.length > 10) tallies.set(id, [s[9], s[10]]); };
+  let strengthen = () => {}; // set once the creatures are about
   const company = () => {
     const n = playing && others ? others.count : 0;
     $('company').textContent = n ? ` · ${n + 1} players` : '';
   };
   const names = new Map();
+  // Those already in the world when this player arrived. Whoever has been there longest (with nobody
+  // before them) wakes the brood mother and moves her.
+  const elders = new Set();
+  const host = () => elders.size === 0;
+  const tallies = new Map(); // id -> [creatures killed, times fallen], as each player's game reports
   const net = createNet({
     worlds: (worlds) => offerWorlds(playing || joining ? [] : worlds, (toSeed, toSeason) => {
       if (toSeed === seed && toSeason === SEASON && begin) return begin(true);
@@ -103,13 +111,16 @@ async function start() {
     welcome(players) {
       others.clear();
       names.clear();
-      for (const p of players) { names.set(p.id, p.hero); others.add(p); }
+      elders.clear();
+      tallies.clear();
+      for (const p of players) { names.set(p.id, p.hero); elders.add(p.id); others.add(p); if (p.s) tallied(p.id, p.s); }
       company();
     },
     joined(p) {
       names.set(p.id, p.hero);
       others.add(p);
       notice(`${titled(p.hero)} joined`);
+      strengthen();
       company();
     },
     left(id) {
@@ -117,12 +128,14 @@ async function start() {
       strangers?.forget(id);
       others.remove(id);
       names.delete(id);
+      elders.delete(id);
+      tallies.delete(id);
       company();
     },
-    lost() { others.clear(); names.clear(); strangers?.clear(); company(); },
+    lost() { others.clear(); names.clear(); elders.clear(); tallies.clear(); strangers?.clear(); company(); },
     creatures: (id, rows) => names.has(id) && strangers?.set(id, rows),
     hurt: (c, n) => hunters?.hurt(c, n),
-    move: (id, s) => others.move(id, s),
+    move: (id, s) => { others.move(id, s); tallied(id, s); },
     act: (id, k, a) => others.act(id, k, a),
     time: (hour, daySeconds) => panel?.follow(hour, daySeconds),
   });
@@ -151,8 +164,9 @@ async function start() {
     hour: numberParam(params, 'time', START_HOUR, 0, 24),
     daySeconds: numberParam(params, 'day', DAY_SECONDS, 0, 86400),
   });
-  scene.fog = new THREE.FogExp2(0, WINTER ? 0.0052 : 0.0042);
-  scene.fog.color = cycle.uniforms.uHorizon.value; // shared, so haze always matches the sky
+  const HAZE = WINTER ? 0.0052 : 0.0042, GLOOM = new THREE.Color('#0b0907');
+  scene.fog = new THREE.FogExp2(0, HAZE);
+  scene.fog.color = new THREE.Color(); // the sky's haze, or the dark down in the tunnels (set as it lights the world)
   const camera = new THREE.PerspectiveCamera(55, 1, 0.12, 1000);
 
   const images = await loadTextures();
@@ -161,7 +175,9 @@ async function start() {
   const rng = makeRng(seed);
   const noise = makeNoise(rng);
   const colliders = createColliders();
-  const terrain = createTerrain(noise, rng, images);
+  const terrain = createTerrain(noise, rng, images, seed);
+  const tunnels = createTunnels(terrain.tunnels, terrain, colliders);
+  scene.add(tunnels.group);
   const mansion = createMansion(rng, colliders, images);
   const beach = createBeachHouse(terrain.site, terrain, mansion.materials, colliders);
   mansion.setCabinLamps(beach.lamps);
@@ -194,6 +210,8 @@ async function start() {
   sun.shadow.normalBias = 0.06;
   scene.add(sun, sun.target);
   const toLight = new THREE.Matrix4(), fromLight = new THREE.Matrix4();
+  const GLOOM_SKY = new THREE.Color('#6c7684'), GLOOM_GROUND = new THREE.Color('#2a231d');
+  let gloom = 0; // 0 above ground, 1 down in the tunnels
   const origin = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const focus = new THREE.Vector3();
   const lightWorld = () => {
@@ -203,6 +221,13 @@ async function start() {
     ambient.color.copy(light.skyLight);
     ambient.groundColor.copy(light.groundLight);
     ambient.intensity = light.ambient;
+    // Down in the tunnels the sun and sky fade to a cold gloom, and the haze closes in.
+    scene.fog.color.copy(cycle.uniforms.uHorizon.value).lerp(GLOOM, gloom);
+    scene.fog.density = lerp(HAZE, 0.05, gloom);
+    sun.intensity *= 1 - 0.97 * gloom;
+    ambient.intensity = lerp(ambient.intensity, 0.09, gloom);
+    ambient.color.lerp(GLOOM_SKY, gloom);
+    ambient.groundColor.lerp(GLOOM_GROUND, gloom);
     toLight.lookAt(light.direction, origin, up);
     fromLight.copy(toLight).invert();
     // Centre shadows a little ahead of the view, snapped to whole texels so edges don't shimmer.
@@ -240,7 +265,7 @@ async function start() {
     start.yaw = Math.atan2(start.x - terrain.tree.x, start.z - terrain.tree.z);
   }
   const player = createPlayer(terrain, colliders, start);
-  const rig = createCameraRig(camera, terrain, colliders, (p) => isInside(p) || beach.contains(p) || tree.contains(p));
+  const rig = createCameraRig(camera, terrain, colliders, (p) => isInside(p) || beach.contains(p) || tree.contains(p) || tunnels.contains(p));
   // On the start screen she faces the viewer, up close. She turns round when the walk begins.
   player.facing = start.yaw + 0.3;
   rig.zoom = 4;
@@ -249,7 +274,7 @@ async function start() {
   const input = createInput(canvas, { stick: $('stick'), knob: $('knob'), jump: $('jump'), act: $('act') });
 
   const upstairs = (p) => isInside(p) && p.y > FLOOR + 2;
-  const lampAt = (p) => (beach.contains(p) || tree.contains(p) || upstairs(p) ? 0.6 + 0.4 * cycle.light.lamps : 0);
+  const lampAt = (p) => (beach.contains(p) || tree.contains(p) || upstairs(p) ? 0.6 + 0.4 * cycle.light.lamps : 0.45 * tunnels.depth(p));
   // --- Fawns and hunters ---
   // The walk begins with HERD fawns about the island. At night they turn into creatures and hunt her,
   // and every HUNT seconds of night another creature appears at least 100 m away. ?hunt=0 means no
@@ -258,44 +283,63 @@ async function start() {
   const FAR = 100;
   // Madness: every season's animals at once, and one of each comes at every count.
   let madness = params.get('madness') === '1';
-  const kinds = Object.values(KINDS), most = () => (madness ? 24 : 16);
+  const kinds = HERD_KINDS, most = () => (madness ? 120 : 80);
+  // Each dawn, more animals wander onto the island for each player: 10 of the season's (shared
+  // between its kinds, as spring's fawns and bunnies), or with madness 5 of every kind.
+  const ours = (i) => SEASON_KINDS[i % SEASON_KINDS.length];
+  const DAWN = 10, DAWN_MAD = 5;
   const health = createHealth($('hearts'));
   let huntClock = 0, guard = 0, downFor = 0, every = HUNT, caught = false, sawNight = false;
   const creatures = () => [...hunters.list, ...strangers.list.values()];
   // A hit on a creature: ours to count, or passed to the player it is hunting.
   // The blow that finishes one off earns a point.
-  let score = 0;
+  let score = 0, kills = 0, deaths = 0;
   const strike = (c, n) => {
     if (!c.alive) return;
-    const kills = c.hp <= n;
+    const fells = c.hp <= n;
     if (c.owner === undefined) hunters.hurtCreature(c, n);
     else {
       c.hurt = 0;
       net.hurt(c.owner, c.id, n);
-      if (kills) c.finished = true; // counted once, even if the news that it fell is slow to come back
+      if (fells) c.finished = true; // counted once, even if the news that it fell is slow to come back
     }
-    if (!kills) return;
-    $('score').textContent = ++score;
+    if (!fells) return;
+    kills++;
+    score += c.kind.points ?? 1;
+    if (c.kind.boss) { slain = true; notice(`You slew the brood mother! +${c.kind.points} points`); }
+    $('score').textContent = score;
     $('score').classList.remove('pop');
     void $('score').offsetWidth;
     $('score').classList.add('pop');
   };
-  const punched = (c) => {
-    if (!health.alive || guard > 0 || !playing) return;
+  // A blow that lands costs a heart, and knocks her back and off her feet a little.
+  const harm = (c, knock = true) => {
+    if (!health.alive || guard > 0 || !playing) return false;
     guard = 0.8; // a moment to get away before the next one counts
     health.set(health.hp - 1);
     $('hurt').classList.add('on');
     setTimeout(() => $('hurt').classList.remove('on'), 120);
-    // Knocked back and off her feet a little
-    const away = Math.atan2(player.position.x - c.position.x, player.position.z - c.position.z);
-    player.velocity.set(Math.sin(away) * 5, 4, Math.cos(away) * 5);
-    player.grounded = false;
+    if (knock) {
+      const away = Math.atan2(player.position.x - c.position.x, player.position.z - c.position.z);
+      player.velocity.set(Math.sin(away) * 5, 4, Math.cos(away) * 5);
+      player.grounded = false;
+    }
     if (!health.alive) {
       caught = true;
       downFor = 4;
       hero.down = true;
+      deaths++;
       notice('You were caught');
     }
+    return true;
+  };
+  const punched = (c) => harm(c);
+  // A web costs a heart too, and holds her to a crawl for a while.
+  const SLOWED = 5;
+  const webbed = (c) => {
+    if (!harm(c, false) || !health.alive) return;
+    player.slowed = SLOWED;
+    notice('Caught in a web! Slowed for 5 seconds');
   };
   const getUp = () => {
     // Any creature waiting by the start is sent far off again.
@@ -307,6 +351,7 @@ async function start() {
     huntClock = 0;
     health.set(HEARTS);
     hero.down = false;
+    player.slowed = 0;
     player.position.set(start.x, terrain.heightAt(start.x, start.z), start.z);
     player.velocity.set(0, 0, 0);
     player.visual.copy(player.position);
@@ -321,7 +366,7 @@ async function start() {
       const h = terrain.heightAt(x, z), [gx, gz] = terrain.gradientAt(x, z);
       if (h < 0.5 || Math.hypot(gx, gz) > 0.9) return false;
       const p = new THREE.Vector3(x, h, z);
-      if (isInside(p) || beach.contains(p) || tree.contains(p)) return false;
+      if (isInside(p) || beach.contains(p) || tree.contains(p) || tunnels.near(x, z, 9)) return false;
       colliders.resolve(p, 0.4, 1.9);
       return Math.hypot(p.x - x, p.z - z) < 0.01;
     };
@@ -347,16 +392,67 @@ async function start() {
     if (dark === hunters.night) return;
     hunters.setNight(dark);
     huntClock = 0;
+    if (dark) { nights++; slain = false; woke = false; }
     if (dark && playing && hunters.list.length) hunted();
     // Getting through a night without being caught makes the next one come on faster.
-    if (dark) { caught = false; sawNight = playing; }
-    else if (sawNight && playing && !caught && HUNT > 0) {
+    if (dark) { caught = false; sawNight = playing; return; }
+    if (!sawNight || !playing || HUNT <= 0) return;
+    sawNight = false;
+    dawnHerd();
+    if (!caught) {
       every = Math.max(QUICKEST, every - 5);
       notice(`You made it through the night. Next night they come every ${every} seconds`);
     }
   };
+  const dawnHerd = () => {
+    const arrivals = madness ? kinds.flatMap((k) => Array(DAWN_MAD).fill(k)) : Array.from({ length: DAWN }, (_, i) => ours(i));
+    for (const kind of arrivals) {
+      if (hunters.list.filter((c) => c.dying < 0 && !c.kind.spider).length >= most()) break;
+      const spot = landSpot(player.position, 15, 220); // anywhere about the island
+      if (spot) hunters.spawn(spot, 0, kind);
+    }
+  };
+  // --- The brood mother ---
+  // Each night she wakes in the chamber under the hill, if the island has one: 20 hit points the first
+  // night and 5 more each night after, times 1.4 for each player beyond the first (and again for each
+  // one who arrives while she is awake). Whoever kills her earns 10 points.
+  let nights = 0, slain = false, woke = false, boss = null;
+  const BOSS_FIRST = 20, BOSS_MORE = 5, BOSS_EACH = 1.4, BOSS_MOST = 1999;
+  const findBoss = () => hunters.list.find((c) => c.kind.boss && c.dying < 0) ?? [...strangers.list.values()].find((v) => v.kind.boss && v.dying < 0) ?? null;
+  const watchBoss = () => {
+    boss = findBoss();
+    if (boss?.nights > nights) nights = boss.nights; // a friend's world may be further on
+    // Gone this night, by someone's hand
+    if (!slain && hunters.night && [...hunters.list, ...strangers.list.values()].some((c) => c.kind.boss && c.dying >= 0 && c.hp === 0)) {
+      slain = true;
+      if (playing) notice('The brood mother is slain');
+    }
+    if (boss && !woke) { woke = true; if (playing) notice('Something huge stirs in the chamber under the hill…'); }
+    if (boss || slain || !hunters.night || !host() || !playing || friendly || HUNT <= 0 || !tunnels.centre) return;
+    const hp = Math.min(BOSS_MOST, Math.round((BOSS_FIRST + BOSS_MORE * (Math.max(1, nights) - 1)) * BOSS_EACH ** others.count));
+    boss = hunters.spawnBoss(hp, Math.max(1, nights));
+  };
+  strengthen = () => {
+    const c = hunters?.list.find((k) => k.kind.boss && k.dying < 0);
+    if (!c) return;
+    c.hp = Math.min(BOSS_MOST, Math.round(c.hp * BOSS_EACH));
+    c.most = Math.min(BOSS_MOST, Math.round(c.most * BOSS_EACH));
+  };
+  // Nobody walks through her.
+  colliders.addShape({
+    resolve(p, radius, height) {
+      if (!boss || boss.dying >= 0 || p.y > boss.position.y + 3 || p.y + height < boss.position.y - 0.5) return;
+      const dx = p.x - boss.position.x, dz = p.z - boss.position.z, d = Math.hypot(dx, dz) || 1e-4, r = 1.9 + radius;
+      if (d < r) { p.x = boss.position.x + (dx / d) * r; p.z = boss.position.z + (dz / d) * r; }
+    },
+    ground: () => -Infinity,
+    ceiling: () => Infinity,
+    camera: (o, d, best) => best,
+  });
+
   const hunt = (dt) => {
     if (HUNT > 0) watchNight();
+    watchBoss();
     if (!playing) return;
     guard -= dt;
     if (!health.alive) {
@@ -366,8 +462,8 @@ async function start() {
     if (HUNT <= 0 || !hunters.night || (huntClock += dt) < every) return;
     huntClock = 0;
     let came = 0;
-    for (const kind of madness ? kinds : [KIND]) {
-      if (hunters.list.filter((c) => c.dying < 0).length >= most()) break;
+    for (const kind of madness ? kinds : [ours(Math.floor(Math.random() * SEASON_KINDS.length))]) {
+      if (hunters.list.filter((c) => c.dying < 0 && !c.kind.spider).length >= most()) break;
       const spot = spawnSpot();
       if (spot) { hunters.spawn(spot, 1, kind); came++; }
     }
@@ -389,20 +485,30 @@ async function start() {
       strike(c, 1);
     }
   };
-  hunters = createHunters({ scene, terrain, colliders, prey: player, onHit: punched });
-  strangers = createStrangers(scene, terrain);
+  // To the spiders, she is one of the players they might hunt.
+  Object.defineProperty(player, 'alive', { get: () => playing && health.alive });
+  const players = () => [player, ...others.players()];
+  hunters = createHunters({ scene, terrain, colliders, prey: player, onHit: punched, players, tunnels, onWeb: webbed });
+  strangers = createStrangers(scene, terrain, { prey: player, alive: () => player.alive, onHit: punched, onWeb: webbed, floorUnder: tunnels.floorUnder });
 
-  const arrows = createArrows({ scene, terrain, solids: [...beach.objects, mansion.group, tree.group, nature.group], creatures, struck: (c, damage) => strike(c, damage) });
+  const arrows = createArrows({ scene, terrain, solids: [...beach.objects, mansion.group, tree.group, nature.group, tunnels.huts], creatures, struck: (c, damage) => strike(c, damage) });
   // An arrow or a pumpkin leaving a bow or slingshot; only the player's own can do harm.
   const loose = (nock, { yaw, rise }, kind = 'arrow', mine = false) => arrows.fire(nock, yaw, rise, mine, kind);
   others = createOthers({ scene, images, terrain, colliders, lampAt, loose });
 
-  // The bow or the sword. Arrows go where the camera looks, aimed a little high to allow for their drop.
+  // The bow, sword, slingshot or stars. Shots go where the camera looks, aimed a little high to allow
+  // for their drop: arrows and stars fly flat and fast, pumpkins need more lift.
+  const LIFT = { archer: 0.25, ninja: 0.22 };
+  // A press not yet used counts as new; one still held down after it has been used does not.
+  let usedPresses = 0;
   const useHero = () => {
-    const yaw = rig.yaw + Math.PI, rise = clamp(0.4 - rig.pitch, -0.85, 0.95);
+    const yaw = rig.yaw + Math.PI, rise = clamp((LIFT[heroName] ?? 0.4) - rig.pitch, -0.85, 0.95);
     if (hero.aiming) hero.aimAt(yaw, rise);
-    if (playing && health.alive && input.act && hero.act({ yaw, rise }, (nock, aim, kind) => { loose(nock, aim, kind, true); net.act(1, aim.yaw, aim.rise); })) {
+    if (!input.act) usedPresses = input.presses;
+    const fresh = input.presses !== usedPresses;
+    if (playing && health.alive && input.act && hero.act({ yaw, rise }, (nock, aim, kind) => { loose(nock, aim, kind, true); net.act(1, aim.yaw, aim.rise); }, false, fresh)) {
       input.acted();
+      usedPresses = input.presses;
       net.act(0, yaw, rise);
     }
     player.aim = hero.aiming ? yaw : null;
@@ -410,11 +516,11 @@ async function start() {
 
   // Puts the hero down next to another player, on the same level and on the same side of any wall.
   const arriveBeside = ([sx, sy, sz, facing]) => {
-    const level = colliders.groundUnder({ x: sx, y: sy, z: sz }, 0.34, terrain.heightAt(sx, sz));
+    const level = colliders.groundUnder({ x: sx, y: sy, z: sz }, 0.34, terrain.floorAt(sx, sz, sy));
     const clear = (x, z) => {
       const p = { x, y: level, z };
       colliders.resolve(p, 0.34, 1.8);
-      const ground = colliders.groundUnder(p, 0.34, terrain.heightAt(x, z));
+      const ground = colliders.groundUnder(p, 0.34, terrain.floorAt(x, z, level));
       return Math.hypot(p.x - x, p.z - z) < 0.01 && Math.abs(ground - level) < 0.6 && ground > -0.3 ? ground : null;
     };
     let spot = [sx, level, sz];
@@ -537,6 +643,31 @@ async function start() {
   markFriendly();
   markMadness();
 
+  // --- The brood mother's health, and everyone's tally ---
+  let shownBoss = '';
+  const showBoss = () => {
+    const seen = boss && boss.dying < 0 && playing && (tunnels.contains(player.position) || player.position.distanceTo(boss.position) < 40);
+    const line = seen ? `${boss.hp}/${boss.most}` : '';
+    if (line === shownBoss) return;
+    shownBoss = line;
+    $('boss').hidden = !seen;
+    if (!seen) return;
+    $('boss-fill').style.width = `${(100 * boss.hp) / Math.max(1, boss.most)}%`;
+    $('boss-hp').textContent = line;
+  };
+  let tallyClock = 0, shownTally = '';
+  const showTally = () => {
+    const rows = [['You', kills, deaths], ...[...tallies].filter(([id]) => names.has(id)).map(([id, [k, d]]) => [titled(names.get(id)), k, d])];
+    const line = JSON.stringify(rows);
+    if (line === shownTally) return;
+    shownTally = line;
+    $('tally').replaceChildren(...rows.map(([who, k, d]) => {
+      const row = document.createElement('div');
+      row.append(Object.assign(document.createElement('b'), { textContent: who }), ` ${k} ${k === 1 ? 'kill' : 'kills'} · ${d} ${d === 1 ? 'death' : 'deaths'}`);
+      return row;
+    }));
+  };
+
   // --- Loop ---
   let time = 0, last = performance.now();
   const still = { x: 0, y: 0, run: false, jump: false };
@@ -564,9 +695,14 @@ async function start() {
     hero.update(dt, time, player);
     swordHits();
     hunt(dt);
-    hunters.update(dt, playing && health.alive);
+    // Hunters can't follow her underground: they wait above, staring.
+    const hidden = tunnels.depth(player.position) > 0.5;
+    hunters.update(dt, playing && health.alive && !hidden, playing && health.alive);
+    showBoss();
+    if ((tallyClock -= dt) <= 0) { tallyClock = 0.5; showTally(); }
+    $('webbed').classList.toggle('on', player.slowed > 0);
     strangers.update(dt);
-    footprints?.update(dt, player);
+    if (!hidden) footprints?.update(dt, player);
     rig.update(dt, player);
     hero.setLamplight(lampAt(player.position), dt);
     hero.root.visible = !rig.close;
@@ -593,6 +729,11 @@ async function start() {
     grass.uniforms.uHero.value.copy(player.visual);
     const ahead = LEVELS[level].range * 0.62; // most blades go where the camera is looking
     grass.uniforms.uCenter.value.set(camera.position.x - Math.sin(rig.yaw) * ahead, 0, camera.position.z - Math.cos(rig.yaw) * ahead);
+    const under = tunnels.depth(camera.position);
+    gloom += (under - gloom) * Math.min(1, dt * 3);
+    water.visible = under < 0.05; // the sea's plane would otherwise cut through the deeper tunnels
+    if (falling) falling.mesh.visible = gloom < 0.5;
+    tunnels.update(time);
     sky.position.copy(camera.position);
     water.position.set(camera.position.x, 0, camera.position.z);
     lightWorld();
@@ -617,13 +758,13 @@ async function start() {
   $('chooser').hidden = false;
   const round = (n, places) => Number(n.toFixed(places));
   const state = () => [round(player.visual.x, 2), round(player.visual.y, 2), round(player.visual.z, 2), round(player.facing, 2),
-    round(player.speed, 1), player.grounded ? 1 : 0, round(player.velocity.y, 1), round(player.turnRate, 1), health.hp];
+    round(player.speed, 1), player.grounded ? 1 : 0, round(player.velocity.y, 1), round(player.turnRate, 1), health.hp, Math.min(kills, 1999), Math.min(deaths, 1999)];
   let begun = false;
   begin = async (join) => {
     if (begun) return;
     begun = true;
     const { name, color } = chosenHero(params);
-    $('act-label').textContent = { archer: 'Shoot', explorer: 'Swing', gardener: 'Fling' }[name];
+    $('act-label').textContent = { archer: 'Shoot', explorer: 'Swing', gardener: 'Fling', ninja: 'Throw' }[name];
     const reply = net.enter({ seed, season: SEASON, hero: name, color, state, clock: () => ({ hour: cycle.hour, day: cycle.daySeconds }) });
     const friend = join && (await reply)?.find((p) => p.s);
     playing = true;
@@ -637,7 +778,7 @@ async function start() {
     // The first player in a world brings the fawns; anyone joining shares them.
     if (!friend) for (let i = 0; i < HERD; i++) {
       const spot = landSpot(player.position, 20, 150);
-      if (spot) hunters.spawn(spot, undefined, madness ? kinds[i % kinds.length] : KIND);
+      if (spot) hunters.spawn(spot, undefined, madness ? kinds[i % kinds.length] : ours(i));
     }
     if (join && !friend) notice('Nobody could be joined, so you have this world to yourself');
     document.body.classList.add('playing');
@@ -649,7 +790,7 @@ async function start() {
   if (joining) begin(true);
 
   // Handles for automated checks and tinkering in the console; only with ?debug
-  if (params.has('debug')) window.game = { get hero() { return hero; }, others, arrows, hunters, strangers, health, spawnSpot, landSpot, hunted, get huntClock() { return huntClock; }, get every() { return every; }, kinds, net, beach, tree, mansion, THREE, scene, camera, renderer, player, rig, terrain, colliders, tick, sun, cycle };
+  if (params.has('debug')) window.game = { get hero() { return hero; }, others, arrows, hunters, strangers, health, spawnSpot, landSpot, hunted, get huntClock() { return huntClock; }, get every() { return every; }, kinds, tunnels, net, beach, get boss() { return boss; }, get nights() { return nights; }, get score() { return score; }, get tally() { return [kills, deaths]; }, host, tree, mansion, THREE, scene, camera, renderer, player, rig, terrain, colliders, tick, sun, cycle };
 }
 
 function fail(message) {

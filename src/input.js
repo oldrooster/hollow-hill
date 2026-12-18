@@ -3,14 +3,14 @@ import { clamp } from './noise.js';
 // Keyboard and mouse on a PC; floating joystick, drag-to-look and buttons to jump and act on touch screens.
 export function createInput(canvas, ui) {
   const keys = new Set();
-  const state = { x: 0, y: 0, run: false, jump: false, act: false, lookX: 0, lookY: 0, zoom: 0, touch: false, sinceLook: 0 };
+  const state = { x: 0, y: 0, run: false, jump: false, act: false, lookX: 0, lookY: 0, zoom: 0, touch: false, sinceLook: 0, presses: 0 }; // `presses` counts every new press of the act button
   let stick = null, look = null, jumpId = null, actId = null, pressed = 0, enabled = false;
 
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyF'];
   addEventListener('keydown', (e) => {
     if (!enabled || e.target.closest?.('#sky-panel') || e.ctrlKey || e.metaKey || e.altKey || !MOVE.includes(e.code)) return;
     e.preventDefault();
-    if (e.code === 'KeyF' && !e.repeat) pressed = 0.3;
+    if (e.code === 'KeyF' && !e.repeat) { pressed = 0.3; state.presses++; }
     keys.add(e.code);
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
@@ -39,6 +39,7 @@ export function createInput(canvas, ui) {
   const startAct = (e) => {
     actId = e.pointerId;
     pressed = 0.3;
+    state.presses++;
   };
   canvas.addEventListener('pointerdown', (e) => {
     if (!enabled) return;

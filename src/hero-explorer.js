@@ -119,7 +119,7 @@ export const explorer = {
 // --- Swinging the sword ---
 // She draws from her left hip straight into a flat half-circle cut, left to right. Pressing again
 // cuts back the other way. When there is no more to do she puts the sword away.
-const DRAW = 0.16, CUT = 0.38, GUARD = 0.5, SHEATHE = 0.42; // seconds
+const DRAW = 0.13, CUT = 0.3, GUARD = 0.4, SHEATHE = 0.42; // seconds
 const PAUSE = 0.22; // the least time she holds her guard before cutting back the other way
 const HALF = Math.PI / 2, HAND = 0.265, GHOSTS = 24;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -231,9 +231,12 @@ function swinging({ root, hips, torso, head, armR, sword, sheath }) {
     get busy() { return stage !== 'rest'; },
     get cutting() { return stage === 'cut'; },
     get cuts() { return cuts; },
-    begin() {
+    // A new press lines up the next cut. A button just held down repeats only once she has held her
+    // guard for the pause, so one press is one cut.
+    begin(aimed, loose, hold, fresh = true) {
       if (stage === 'rest') { from = 1; go('draw'); return true; }
-      if (again || stage === 'draw' || (stage === 'cut' && time < CUT * 0.55)) return false;
+      if (again) return false;
+      if (!fresh && !(stage === 'guard' && time >= PAUSE) && stage !== 'sheathe') return false;
       return (again = true);
     },
     update(dt) {

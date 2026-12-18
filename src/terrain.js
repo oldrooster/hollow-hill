@@ -4,6 +4,7 @@ import { FOOTPRINT } from './beachhouse.js';
 import { packLayers, unpackGLSL } from './textures.js';
 import { findSite, levelled, findTrail, padDistance, findTreeSite, flattenedForTree } from './site.js';
 import { WINTER, SNOW, LOOK } from './season.js';
+import { planTunnels } from './tunnels.js';
 
 // The island is centred on the mansion at (0, 0). Sea level is y = 0.
 export const WORLD = 440; // terrain mesh width in metres
@@ -12,7 +13,7 @@ const N = Math.round(WORLD / CELL) + 1;
 export const SITE_HEIGHT = 7;
 export const SPAWN_Z = 46;
 
-export function createTerrain(noise, rng, images) {
+export function createTerrain(noise, rng, images, seed) {
   const half = WORLD / 2;
   const ox = rng() * 200, oz = rng() * 200;
   const bend = (rng() - 0.5) * 14;
@@ -75,9 +76,14 @@ export function createTerrain(noise, rng, images) {
       }
   }
   const trailDistance = (x, z) => trailNear[clamp(Math.round((z + half) / CELL), 0, N - 1) * N + clamp(Math.round((x + half) / CELL), 0, N - 1)];
+  // Tunnels: the huts over their stairs stand on levelled pads (see tunnels.js).
+  const tunnels = planTunnels(seed, { natural: naturalHeightAt, heightAt, routes: [trail, treeTrail], pathDistance, site, padDistance, tree });
+  if (tunnels) for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) heights[j * N + i] = tunnels.padded(i * CELL - half, j * CELL - half, heights[j * N + i]);
   // Ground to keep clear of trees, rocks and flowers: the houses, the sea view, the great tree and the trails
   const reserved = (x, z, small) => {
     if (trailDistance(x, z) < (small ? 1.6 : 3)) return true;
+    if (tunnels?.near(x, z, small ? 8.5 : 11)) return true;
     if (Math.hypot(x - tree.x, z - tree.z) < (small ? 16 : 29)) return true;
     const [lx, lz] = site.toLocal(x, z);
     return padDistance(site, x, z) < (small ? 0.5 : 4) || (!small && lx > 0 && lx < 55 && Math.abs(lz) < 9 + lx * 0.25) || Math.hypot(lx + 2.6, lz + 8.6) < (small ? 1 : 6);
@@ -113,7 +119,7 @@ export function createTerrain(noise, rng, images) {
       const pathy = Math.max(1 - smoothstep(0.9, 2.1, pathDistance(x, z) + n * 0.8), 1 - smoothstep(0.7, 1.9, trailNear[k] + n * 0.6));
       col.lerp(rock, rocky).lerp(sand, sandy).lerp(dirt, pathy * 0.9).lerp(seabed, smoothstep(0, 3, -h));
       const nearHouse = Math.abs(x) < 10.5 && z > -7.5 && z < 10.5 || onBeachHouse(x, z) || Math.hypot(x - tree.x, z - tree.z) < 15.4 ? 0 : 1;
-      density[k] = (1 - rocky) * (1 - sandy) * (1 - pathy) * nearHouse;
+      density[k] = (1 - rocky) * (1 - sandy) * (1 - pathy) * nearHouse * (tunnels?.near(x, z, 7.8) ? 0 : 1);
       blend.set([rocky, sandy, pathy], k * 3);
       if (WINTER) {
         // Snow everywhere except steep rock, the frosty shoreline and the trodden path.
@@ -216,6 +222,7 @@ export function createTerrain(noise, rng, images) {
         const index = [];
         for (let j = Math.round(tj * step); j < Math.round((tj + 1) * step); j++)
           for (let i = Math.round(ti * step); i < Math.round((ti + 1) * step); i++) {
+            if (tunnels?.hole((i + 0.5) * CELL - half, (j + 0.5) * CELL - half)) continue; // the stairs down
             const a = j * N + i, b = a + 1, c = a + N, d = c + 1;
             index.push(a, c, b, b, c, d);
           }
@@ -246,5 +253,10 @@ export function createTerrain(noise, rng, images) {
     };
   };
 
-  return { site, trail, tree, treeTrail, trailDistance, reserved, naturalHeightAt, heightAt, gradientAt, pathDistance, pathX, shade, build, grid: { N, CELL, half } };
+  // The tunnels under the island fill these in (see tunnels.js): the floor under a point that is down
+  // in one, and whether a point is open air down there.
+  const below = { floor: null, open: null };
+  const floorAt = (x, z, y) => (below.floor && below.floor(x, z, y)) ?? heightAt(x, z);
+  const inTunnel = (x, y, z) => Boolean(below.open && below.open(x, y, z));
+  return { site, trail, tree, treeTrail, tunnels, trailDistance, reserved, naturalHeightAt, heightAt, floorAt, inTunnel, below, gradientAt, pathDistance, pathX, shade, build, grid: { N, CELL, half } };
 }

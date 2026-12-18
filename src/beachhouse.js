@@ -343,7 +343,7 @@ export function createBeachHouse(place, terrain, mats, colliders) {
     for (const m of tree.children) m.castShadow = m.receiveShadow = true;
     const y = terrain.heightAt(wx, wz);
     tree.position.set(wx, y, wz);
-    colliders.addCylinder(wx, wz, 0.26, y + 5);
+    colliders.addCylinder(wx, wz, 0.26, y + 5, y - 1);
   }
 
   // --- Painted signs ---
@@ -387,7 +387,7 @@ export function createBeachHouse(place, terrain, mats, colliders) {
     const y = terrain.heightAt(x, z);
     sign.position.set(x, y, z);
     sign.rotation.y = Math.atan2(-dz, dx); // the board's right-hand end points along the trail
-    colliders.addCylinder(x, z, 0.1, y + 1.9);
+    colliders.addCylinder(x, z, 0.1, y + 1.9, y - 1);
   }
 
   const world = (x, y, z) => {

@@ -5,10 +5,11 @@ import { packLayers, wrapSurface } from './textures.js';
 import { archer } from './hero-archer.js';
 import { explorer } from './hero-explorer.js';
 import { gardener } from './hero-gardener.js';
+import { ninja } from './hero-ninja.js';
 
 // What every hero shares: materials, skeleton and movement, all in code. The characters themselves
-// are in hero-archer.js, hero-explorer.js and hero-gardener.js. Each is about 1.8 m tall and faces +z.
-const HEROES = { archer, explorer, gardener };
+// are in hero-archer.js, hero-explorer.js, hero-gardener.js and hero-ninja.js. Each is about 1.8 m tall and faces +z.
+const HEROES = { archer, explorer, gardener, ninja };
 export const DEFAULT_HERO = 'archer';
 
 // Each hero has one garment whose colour the player can choose.
@@ -122,7 +123,8 @@ export function createHero(images, name, color = null, detail = 1) {
     // Her own move: a shot with the bow, or a swing of the sword. Returns false if she is still busy.
     // `aim` is { yaw, rise }; `loose(nock, aim)` is called when an arrow leaves the string. With
     // `hold`, she keeps the bow drawn until `release` is called, as when following another player.
-    act: (aim, loose, hold = false) => action.begin(aim, loose, hold),
+    // `fresh` is false while the button is simply still held from before.
+    act: (aim, loose, hold = false, fresh = true) => action.begin(aim, loose, hold, fresh),
     aimAt: (yaw, rise) => action.aim && Object.assign(action.aim, { yaw, rise }),
     release: () => (action.hold = false),
     get busy() { return action.busy; },

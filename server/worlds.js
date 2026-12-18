@@ -12,15 +12,15 @@ const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 
 const text = (v, max) => (typeof v === 'string' && v.length > 0 && v.length <= max ? v : null);
 const number = (v, min, max) => (Number.isFinite(v) && v >= min && v <= max ? v : null);
-// x, y, z, facing, speed, on the ground (1 or 0), upward speed, turning rate, hit points
-const isState = (s) => Array.isArray(s) && (s.length === 8 || s.length === 9) && s.every((n) => Number.isFinite(n) && Math.abs(n) < 2000);
+// x, y, z, facing, speed, on the ground (1 or 0), upward speed, turning rate, hit points, creatures killed, times fallen
+const isState = (s) => Array.isArray(s) && s.length >= 8 && s.length <= 11 && s.every((n) => Number.isFinite(n) && Math.abs(n) < 2000);
 // The animals belonging to one player: id, x, y, z, facing, speed, attack, hit points, dying, form, size, kind
-const MAX_CREATURES = 32;
+const MAX_CREATURES = 160; // up to 120 animals, the brood mother and her spiderlings
 const isCreatures = (b) => Array.isArray(b) && b.length <= MAX_CREATURES && b.every((c) => Array.isArray(c) && c.length === 12 && c.every((n) => Number.isFinite(n) && Math.abs(n) < 2000));
 
 // Answers connections to <anything>/play on an existing web server.
 export function attachWorlds(http, { silent = SILENT } = {}) {
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 32768 });
   const worlds = new Map();
   let nextId = 1;
 
@@ -101,7 +101,7 @@ export function attachWorlds(http, { silent = SILENT } = {}) {
     // A hit on a creature hunting someone else, passed to that player's game, which keeps its hit points.
     hurt(ws, m) {
       const to = number(m.to, 1, 1e9), c = number(m.c, 0, 1e9);
-      if (!ws.world || to === null || c === null || (m.n !== 1 && m.n !== 2)) return;
+      if (!ws.world || to === null || c === null || ![1, 2, 3].includes(m.n)) return; // a star or a sword cut, an arrow, a pumpkin
       for (const other of ws.world.players) if (other.player.id === to) send(other, { t: 'hurt', c, n: m.n });
     },
     time(ws, m) {

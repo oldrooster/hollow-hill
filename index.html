@@ -107,6 +107,23 @@
     text-shadow: 0 0 6px #000, 0 0 30px rgb(120 0 0 / .95), 0 0 70px rgb(120 0 0 / .7); opacity: 0; transition: opacity 1.1s; }
   #hunted.on { opacity: 1; transition: opacity .35s; }
   @media (prefers-reduced-motion: reduce) { #hearts svg.pop { animation: none; } }
+  #tally { position: fixed; left: var(--edge); top: calc(max(14px, env(safe-area-inset-top)) + 50px); display: none; padding: .35em .65em; border-radius: 8px;
+    background: rgb(30 22 14 / .45); font-size: .82rem; line-height: 1.45; pointer-events: none; font-variant-numeric: tabular-nums; }
+  .playing #tally { display: block; }
+  #tally b { font-weight: 600; color: #ffd58a; }
+  @media (max-width: 720px) { #tally { top: calc(max(14px, env(safe-area-inset-top)) + 96px); } }
+  #boss { position: fixed; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 10px); transform: translateX(-50%); width: min(44vw, 420px); text-align: center;
+    pointer-events: none; font-size: .9rem; letter-spacing: .04em; text-shadow: 0 1px 3px #000; }
+  #boss .bar { height: 10px; margin-top: 4px; border-radius: 5px; background: rgb(20 14 10 / .7); border: 1px solid rgb(246 236 214 / .5); overflow: hidden; }
+  #boss-fill { height: 100%; width: 100%; background: linear-gradient(#d23a2c, #7d1410); transition: width .25s; }
+  #boss small { opacity: .75; margin-left: .5em; font-variant-numeric: tabular-nums; }
+  .touch #boss { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 60px); width: min(40vw, 380px); }
+  #webbed { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .8s;
+    background: radial-gradient(circle at 0 0, rgb(235 232 225 / .55), transparent 28%), radial-gradient(circle at 100% 0, rgb(235 232 225 / .4), transparent 22%),
+      radial-gradient(circle at 100% 100%, rgb(235 232 225 / .55), transparent 30%), radial-gradient(circle at 0 100%, rgb(235 232 225 / .45), transparent 24%),
+      repeating-radial-gradient(circle at 0 0, transparent 0 22px, rgb(240 236 228 / .25) 23px 24px), repeating-conic-gradient(from 0deg at 0 0, transparent 0 7deg, rgb(240 236 228 / .22) 7deg 7.6deg);
+    -webkit-mask: radial-gradient(circle at 50% 50%, transparent 45%, #000 80%); mask: radial-gradient(circle at 50% 50%, transparent 45%, #000 80%); }
+  #webbed.on { opacity: 1; transition: opacity .15s; }
   #stats { position: fixed; left: var(--edge); top: calc(max(14px, env(safe-area-inset-top)) + 52px); font: 13px ui-monospace, monospace; padding: .4em .6em; background: rgb(30 22 14 / .6); border-radius: 5px; pointer-events: none; }
 </style>
 </head>
@@ -123,16 +140,20 @@
 <div id="hunted" role="alert"></div>
 <div id="hud"><div id="hearts" role="img"></div><div id="score-box" aria-label="Creatures defeated"><span aria-hidden="true">✦</span> <span id="score">0</span></div></div>
 <div id="notice" role="status"></div>
+<div id="tally" aria-label="Kills and deaths"></div>
+<div id="boss" hidden>The brood mother <small id="boss-hp"></small><div class="bar"><div id="boss-fill"></div></div></div>
+<div id="webbed"></div>
 <button id="jump" type="button">Jump</button>
 <button id="act" type="button"><span id="act-label"></span><kbd class="for-keys">F</kbd></button>
 <main id="title">
   <h1>Hollow Hill</h1>
-  <p class="for-keys"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> to walk, <kbd>Shift</kbd> to run, <kbd>Space</kbd> to jump. Click, then move the mouse to look around. Click again, or press <kbd>F</kbd>, to use her bow, sword or slingshot. Something hunts you here.</p>
+  <p class="for-keys"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> to walk, <kbd>Shift</kbd> to run, <kbd>Space</kbd> to jump. Click, then move the mouse to look around. Click again, or press <kbd>F</kbd>, to use her bow, sword, slingshot or stars. Something hunts you here.</p>
   <div id="chooser" hidden>
     <div id="heroes" class="choice" role="group" aria-label="Hero">
       <button type="button" data-hero="archer">Archer</button>
       <button type="button" data-hero="explorer">Explorer</button>
       <button type="button" data-hero="gardener">Gardener</button>
+      <button type="button" data-hero="ninja">Ninja</button>
     </div>
     <div role="group" aria-labelledby="color-label">
       <div id="color-label"></div>

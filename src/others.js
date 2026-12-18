@@ -29,6 +29,8 @@ export function createOthers({ scene, images, terrain, colliders, lampAt, loose 
       key: id, full: createHero(images, hero, color), simple: createHero(images, hero, color, 0.35), near: null, trail: [], acts: [], size: 0, leaving: false, pips: createPips(HEARTS, '#e0463a'),
       body: { visual: new THREE.Vector3(), velocity: { y: 0 }, facing: 0, speed: 0, turnRate: 0, grounded: true, landed: 0, groundY: 0, groundNormal: new THREE.Vector3(0, 1, 0) },
     };
+    // As the spiders see her: where she is, and whether she is still standing
+    o.who = { position: o.body.visual, velocity: new THREE.Vector3(), get alive() { const s = o.trail.at(-1)?.s; return !o.leaving && !!s && s[8] !== 0; } };
     for (const h of [o.full, o.simple]) {
       h.root.visible = h.blob.visible = false;
       scene.add(h.root, h.blob);
@@ -63,6 +65,7 @@ export function createOthers({ scene, images, terrain, colliders, lampAt, loose 
     add, move, remove, act,
     clear: () => [...list.keys()].forEach(remove),
     get count() { return [...list.values()].filter((o) => !o.leaving).length; },
+    players: () => [...list.values()].filter((o) => !o.leaving && o.trail.length).map((o) => o.who),
     update(dt, time, camera) {
       const now = performance.now(), then = now - DELAY;
       for (const o of [...list.values()]) {

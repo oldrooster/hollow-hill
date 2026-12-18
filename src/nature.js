@@ -228,14 +228,14 @@ export function createNature(terrain, noise, rng, colliders) {
       const type = noise.noise(x / 70 - 9, z / 70 + 31) + (pick - 0.5) * 0.7;
       const kind = type > 0.12 ? 'conifer' : type > -0.28 ? (pick > 1 - LOOK.amberShare ? 'amber' : 'oak') : 'birch';
       const scale = 0.8 + size * 0.65;
-      if (place(kind, x, z, scale, 0.15)) colliders.addCylinder(x, z, kinds[kind].trunk * scale, terrain.heightAt(x, z) + 5);
+      if (place(kind, x, z, scale, 0.15)) colliders.addCylinder(x, z, kinds[kind].trunk * scale, terrain.heightAt(x, z) + 5, terrain.heightAt(x, z) - 1);
     }
 
   for (let i = 0; i < 170; i++) {
     const x = (rng() - 0.5) * 370, z = (rng() - 0.5) * 370, scale = 0.3 + rng() ** 3 * 1.5;
     const h = wild(x, z);
     if (h < 0.2 || !clear(x, z, 16, 3.5)) continue;
-    if (place('rock', x, z, scale, scale * 0.15) && scale > 0.45) colliders.addCylinder(x, z, scale * 0.8, terrain.heightAt(x, z) + scale * 0.48);
+    if (place('rock', x, z, scale, scale * 0.15) && scale > 0.45) colliders.addCylinder(x, z, scale * 0.8, terrain.heightAt(x, z) + scale * 0.48, terrain.heightAt(x, z) - 1);
   }
 
   for (let i = 0; i < 130; i++) {

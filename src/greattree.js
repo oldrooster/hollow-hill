@@ -5,15 +5,25 @@ import { packLayers, wrapSurface } from './textures.js';
 import { STEP_UP } from './colliders.js';
 import { SEASON, WINTER } from './season.js';
 
-// The great tree: ten times as tall as the mansion, with a staircase winding up the trunk to an
-// elven house. Its branches, lanterns and mushrooms come from the world's seed, so each tree differs.
+// The great tree: up to ten times as tall as the mansion, with a staircase winding up the trunk to an
+// elven house. Its size, branches, lanterns and mushrooms come from the world's seed, so each tree
+// differs: the trunk and stairs grow from 30% to 100% of the full height. The stairs, platform and house
+// stay the same size for her, and the crown always rises well clear of the house.
 // Heights are measured from the foot of the tree. Positions use a distance from the trunk's centre
 // and `t`, the angle walked round the trunk since the first step.
 
-const HEIGHT = 130;
-const TAU = Math.PI * 2;
-const P = 76; // platform height
-const STEPS = 380, RISE = P / STEPS, T = 3 * TAU, STEP = T / STEPS; // three times round
+const TAU = Math.PI * 2, T = 3 * TAU; // the stairs go three times round
+// Set by `sizeTree` for each world: the platform height, the steps up to it (each about 20 cm), how
+// much of the full crown there is, and the height of the top.
+let P = 76, STEPS = 380, RISE = P / STEPS, STEP = T / STEPS, CROWN = 1, HEIGHT = 130;
+const sizeTree = (k) => {
+  P = 76 * k;
+  STEPS = Math.round(380 * k);
+  RISE = P / STEPS;
+  STEP = T / STEPS;
+  CROWN = Math.max(30, 54 * k) / 54;
+  HEIGHT = P + 54 * CROWN;
+};
 const LANDING = 0.2, T_END = T + LANDING; // the landing lies level with the platform, outside its gate
 const PLATFORM = 13.6, HOUSE = 9.5, WALL = 4, WIDE = 2.5;
 const PANELS = 20, DOOR = Math.round((T + 0.6) / (TAU / PANELS)) * (TAU / PANELS), DOOR_HALF = 0.85 / HOUSE;
@@ -21,7 +31,7 @@ const RAIL_FROM = STEP;
 const RAIL = 0.9; // feet higher than this clear the railings, so only a jump goes over
 
 const trunkAt = (y) => {
-  if (y > P) return lerp(4.7, 1.1, clamp((y - P - 14) / 38, 0, 1) ** 0.8);
+  if (y > P) return lerp(4.7, 1.1, clamp((y - P - 14 * CROWN) / (38 * CROWN), 0, 1) ** 0.8);
   return 4.7 + 3.3 * (1 - Math.max(y, 0) / P) ** 1.3 + 4.2 * Math.exp(-Math.max(y, 0) / 3.2);
 };
 const topAt = (t) => (t >= T ? P : RISE * (Math.floor(t / STEP) + 1));
@@ -30,6 +40,7 @@ const innerAt = (t) => lerp(trunkAt((t / T) * P) + 0.45, PLATFORM, smoothstep(T 
 const ceilingAt = (r) => lerp(6.2, WALL, clamp((r - 4.7) / (HOUSE - 4.7), 0, 1));
 
 export function createGreatTree(site, terrain, images, colliders, seed) {
+  sizeTree(0.3 + 0.7 * makeRng(`great tree size ${seed}`)());
   const rng = makeRng(`great tree ${seed}`);
   const spin = site.spin; // 1 or -1: which way round the stairs climb
   const angle = (t) => site.facing + spin * t;
@@ -388,21 +399,21 @@ export function createGreatTree(site, terrain, images, colliders, seed) {
   const boughs = 11 + Math.floor(rng() * 4);
   let heading = rng() * TAU;
   for (let i = 0; i < boughs; i++) {
-    const s = i / (boughs - 1), y = lerp(P + 18, HEIGHT - 19, s) + between(-1, 1);
+    const s = i / (boughs - 1), y = lerp(P + 18 * CROWN, HEIGHT - 19 * CROWN, s) + between(-1, 1);
     heading += 2.4 + between(-0.45, 0.45);
     const dir = new THREE.Vector3(Math.cos(heading), lerp(0.22, 1.1, s) + between(-0.08, 0.15), Math.sin(heading)).normalize();
-    grow(dir.clone().setY(0).normalize().multiplyScalar(trunkAt(y) * 0.5).setY(y), dir, lerp(34, 15, s) * between(0.85, 1.12), lerp(2, 0.9, s), 2, lerp(-0.015, 0.03, s));
+    grow(dir.clone().setY(0).normalize().multiplyScalar(trunkAt(y) * 0.5).setY(y), dir, lerp(34, 15, s) * CROWN * between(0.85, 1.12), lerp(2, 0.9, s) * lerp(0.75, 1, CROWN), 2, lerp(-0.015, 0.03, s));
   }
   for (let i = 0; i < 18; i++) { // fill the heart of the crown
-    const a = rng() * TAU, r = between(4, 16);
-    leafAt(new THREE.Vector3(Math.cos(a) * r, between(HEIGHT - 24, HEIGHT - 6), Math.sin(a) * r), between(5, 7));
+    const a = rng() * TAU, r = between(4, 16 * CROWN);
+    leafAt(new THREE.Vector3(Math.cos(a) * r, between(HEIGHT - 24 * CROWN, HEIGHT - 6 * CROWN), Math.sin(a) * r), between(5, 7) * lerp(0.8, 1, CROWN));
   }
   leafAt(new THREE.Vector3(0, HEIGHT, 0), 5);
   const lowBoughs = 3 + Math.floor(rng() * 3);
   for (let i = 0; i < lowBoughs; i++) { // a few lower boughs, each passing midway between two turns of the stairs
     const t = ((i + rng() * 0.7) / lowBoughs) * TAU, y = (t / T) * P + P / 6 + (i % 2) * (t < 3.5 ? P / 3 : 0);
     const dir = at(1, t, 0.3).normalize();
-    grow(at(trunkAt(y) * 0.6, t, y), dir, between(19, 25), between(0.9, 1.25), 1, 0);
+    grow(at(trunkAt(y) * 0.6, t, y), dir, between(19, 25) * lerp(0.55, 1, (P / 76 - 0.3) / 0.7), between(0.9, 1.25), 1, 0);
   }
 
   const palette = {
@@ -583,7 +594,7 @@ export function createGreatTree(site, terrain, images, colliders, seed) {
           if (info.y < 0.) {
             float h = mod(p.y - t * info.y, ${HEIGHT.toFixed(1)}), a = t * .12 + r;
             p = vec3(p.x * cos(a) - p.z * sin(a), h, p.x * sin(a) + p.z * cos(a));
-            show = smoothstep(0., 6., h) * (1. - smoothstep(80., 110., h));
+            show = smoothstep(0., 6., h) * (1. - smoothstep(${(HEIGHT * 0.62).toFixed(1)}, ${(HEIGHT * 0.85).toFixed(1)}, h));
           }
           vec4 mv = modelViewMatrix * vec4(p, 1.);
           gl_Position = projectionMatrix * mv;
