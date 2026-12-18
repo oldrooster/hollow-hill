@@ -78,10 +78,10 @@ export const bunny = {
   bar: 3.05,
   burstAt: 0.45,
   fall: 'x',
-  day: { speed: 1.3, hops: true },
+  day: { speed: 1.69, hops: true },
   // Every attack is a leap: a crouch (`wind`), the flight until it lands (`strike`), then the recovery.
   // It springs from up to `leaps.range` away, `leaps.arc` metres high, and hurts if it lands within `lands`.
-  night: { speed: 1.25, reach: 0, lands: 1.7, wind: 0.6, strike: 1.35, end: 1.95, rest: 0.6, leaps: { range: 9, every: 2.6, arc: 2.2 } },
+  night: { speed: 1.625, reach: 0, lands: 1.7, wind: 0.6, strike: 1.35, end: 1.95, rest: 0.6, leaps: { range: 9, every: 2.6, arc: 2.2 } },
   gore: { bits: ['#7a0a0c', '#7a0a0c', '#8c6a5d', '#f1e8c9'], pool: '#5e0508', tint: [0.32, 0.08, 0.08] },
 
   build() {
@@ -116,7 +116,7 @@ export const bunny = {
       poseDay(dt, { speed }, c) {
         time += dt;
         hop += dt * speed * 10;
-        const moving = clamp(speed / 1.3, 0, 1), sit = 1 - moving;
+        const moving = clamp(speed / 1.69, 0, 1), sit = 1 - moving;
         // Bounds along; sits up between hops, nose going and ears flicking.
         body.position.y = 0.13 + Math.abs(Math.sin(hop)) * 0.1 * moving + c * 0.05;
         body.rotation.set(-Math.cos(hop) * 0.25 * moving - sit * 0.25 + jolt(c * 0.8), jolt(c), jolt(c * 0.8));
@@ -129,7 +129,7 @@ export const bunny = {
       // `attack` is seconds into a leap (or -1); `wild` is how much it still thrashes as it unfolds.
       poseNight(dt, { speed, attack, hurt, dying }, wild) {
         time += dt;
-        const walk = clamp(speed / 1.25, 0, 1);
+        const walk = clamp(speed / 1.625, 0, 1);
         phase += dt * speed * 2.6;
         const breathe = Math.sin(time * 1.6);
         // A heavy, rolling walk, hunched over, arms hanging

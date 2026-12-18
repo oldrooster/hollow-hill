@@ -16,6 +16,8 @@ export function createPlayer(terrain, colliders, start) {
     aim: null, // a direction to face instead of where she is going, which also slows her to a walk
     position, velocity, visual: position.clone(), facing: start.yaw + Math.PI, speed: 0, turnRate: 0,
     grounded: true, landed: 0, groundY: position.y, groundNormal: new THREE.Vector3(0, 1, 0),
+    attacking: false, // swinging a sword: walking pace only, as when aiming
+    boost: 1, // a speed powerup doubles it
     slowed: 0, // seconds left caught in a web, at under half speed
   };
   let coyote = 0, buffer = 0, held = false, leftover = 0;
@@ -24,7 +26,7 @@ export function createPlayer(terrain, colliders, start) {
     // Desired velocity relative to the camera
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     const size = Math.min(1, Math.hypot(input.x, input.y));
-    const top = (input.run && player.aim === null ? RUN : WALK) * size * (player.slowed > 0 ? SLOWED : 1);
+    const top = (input.run && player.aim === null && !player.attacking ? RUN : WALK) * size * (player.slowed > 0 ? SLOWED : 1) * player.boost;
     const n = Math.hypot(input.x, input.y) || 1;
     const wx = ((fx * input.y - fz * input.x) / n) * top, wz = ((fz * input.y + fx * input.x) / n) * top;
     const k = damp(player.grounded ? 11 : 3.5, dt);

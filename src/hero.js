@@ -110,6 +110,7 @@ export function createHero(images, name, color = null, detail = 1) {
     root,
     blob,
     down: false, // knocked out: she falls on her back
+    haste: 1, // how much faster than usual her bow, sword, slingshot or stars work
     // Which sword cut this is, while one is being made; 0 otherwise
     get cut() { return action.cutting ? action.cuts : 0; },
     setColor,
@@ -129,6 +130,7 @@ export function createHero(images, name, color = null, detail = 1) {
     release: () => (action.hold = false),
     get busy() { return action.busy; },
     get aiming() { return Boolean(action.aiming); }, // turning to face where she is aiming
+    get attacking() { return Boolean(action.attacking); }, // sword out: walking pace only
     setLamplight: (v, dt) => (lamplight.value += (v - lamplight.value) * Math.min(1, dt * 4)),
     update(dt, t, player) {
       const speed = player.speed;
@@ -168,7 +170,7 @@ export function createHero(images, name, color = null, detail = 1) {
       head.rotation.x = -torso.rotation.x * 0.7;
       head.rotation.y = -torso.rotation.y * 0.6 + Math.sin(t * 0.6) * 0.14 * (1 - walk);
       figure.update({ t, phase, walk, run, air, ground, rising, squash }); // hair, clothes and kit
-      action.update(dt, { t, walk, root });
+      action.update(dt * hero.haste, { t, walk, root });
 
       const height = Math.max(0, root.position.y - player.groundY);
       blob.position.set(root.position.x, player.groundY + 0.025, root.position.z);

@@ -46,6 +46,8 @@ export function createNet(on) {
       else if (m.t === 'time') on.time(m.hour, m.day);
       else if (m.t === 'creatures') on.creatures(m.id, m.b);
       else if (m.t === 'hurt') on.hurt(m.c, m.n);
+      else if (m.t === 'power') on.power(m);
+      else if (m.t === 'door') on.door(m.open);
     };
     mine.onclose = () => {
       ws = null;
@@ -96,5 +98,9 @@ export function createNet(on) {
     hurt: (to, c, n) => inside && say({ t: 'hurt', to, c, n }),
     act: (k, yaw, rise) => inside && say({ t: 'act', k, a: [Number(yaw.toFixed(3)), Number(rise.toFixed(3))] }),
     setTime: (hour, day) => inside && say({ t: 'time', hour, day }),
+    // A powerup struck down, or taken
+    power: (i, k, x, z, quiet = false) => inside && say({ t: 'power', i, k, x: Number(x.toFixed(2)), z: Number(z.toFixed(2)), quiet: quiet ? 1 : 0 }),
+    took: (i) => inside && say({ t: 'power', i, took: 1 }),
+    door: (open) => inside && say({ t: 'door', open }),
   };
 }

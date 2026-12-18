@@ -497,15 +497,33 @@ export function createMansion(rng, colliders, images) {
     box('glow', '#ffd08a', x - 0.07, 1.9, D + T + 0.03, x + 0.07, 2.18, D + T + 0.23);
   }
 
-  // --- Front door: two leaves standing open inside the hall ---
+  // --- Front door: two leaves on hinges, standing open inside the hall until someone shuts them ---
+  const HINGE_Z = D - 0.13, leaves = [];
   for (const s of [-1, 1]) {
     box('trim', TRIM, s < 0 ? -1.22 : 1.08, 0, D - 0.12, s < 0 ? -1.08 : 1.22, 2.68, D + T + 0.06, { upright: true });
-    const x = s * 1.12;
-    box('wood', '#8a3f2a', x - 0.04, 0.03, D - 1.2, x + 0.04, 2.64, D - 0.13, { solid: true, upright: true });
-    for (const [y0, y1] of [[0.3, 1.15], [1.35, 2.35]]) box('wood', '#6f3020', x - 0.055, y0, D - 1.02, x + 0.055, y1, D - 0.32, { upright: true });
-    cyl('plain', '#d8b04c', x - s * 0.09, 1.2, 1.28, D - 1.1, 0.04);
+    // Each leaf is built standing open, running back into the hall from its hinge.
+    const leaf = createKit(mats, { addBox() {} }, (...a) => a);
+    leaf.box('wood', '#8a3f2a', -0.04, 0.03, -1.07, 0.04, 2.64, 0, { upright: true });
+    for (const [y0, y1] of [[0.3, 1.15], [1.35, 2.35]]) leaf.box('wood', '#6f3020', -0.055, y0, -0.89, 0.055, y1, -0.19, { upright: true });
+    for (const side of [-1, 1]) leaf.cyl('plain', '#d8b04c', side * 0.09, 1.2, 1.28, -0.97, 0.04);
+    const pivot = new THREE.Group();
+    pivot.position.set(s * 1.12, 0, HINGE_Z);
+    leaf.merge(pivot);
+    group.add(pivot);
+    leaves.push({ s, pivot });
   }
   box('trim', TRIM, -1.22, 2.68, D - 0.12, 1.22, 2.84, D + T + 0.08);
+  // Open, each leaf stops anyone walking through it; shut, the pair fill the doorway.
+  const leafBoxes = leaves.map(({ s }) => ({ x0: s * 1.12 - 0.04, y0: FLOOR, z0: D - 1.2, x1: s * 1.12 + 0.04, y1: FLOOR + 2.64, z1: HINGE_Z, camera: true }));
+  const shutBox = { x0: -1.12, y0: FLOOR, z0: HINGE_Z - 0.08, x1: 1.12, y1: FLOOR + 2.64, z1: HINGE_Z + 0.06, camera: true };
+  colliders.boxes.push(...leafBoxes);
+  const door = { open: true, swing: 0, at: new THREE.Vector3(0, FLOOR, D) }; // swing: 0 open, 1 shut
+  const setDoor = (open) => {
+    if (open === door.open) return;
+    door.open = open;
+    for (const b of open ? [shutBox] : leafBoxes) colliders.boxes.splice(colliders.boxes.indexOf(b), 1);
+    colliders.boxes.push(...(open ? leafBoxes : [shutBox]));
+  };
 
   // --- Inner walls and doorways ---
   const P = 0.08;
@@ -877,7 +895,19 @@ export function createMansion(rng, colliders, images) {
     setCabinLamps: (points) => points.forEach((p, i) => uCabin.value[i].copy(p)),
     // `away` is a light the hero needs somewhere else: the beach house deck or the great tree. The hall
     // light is out of sight by then, so it moves across instead of every surface paying for another.
+    door: {
+      get open() { return door.open; },
+      at: door.at,
+      set: setDoor,
+    },
     update(t, lamps, away) {
+      // The door swings towards where it should be, a little faster as it closes.
+      const dt = Math.min(0.1, t - (door.t ?? t));
+      door.t = t;
+      const goal = door.open ? 0 : 1;
+      door.swing += Math.sign(goal - door.swing) * Math.min(Math.abs(goal - door.swing), dt * 2.2);
+      const k = door.swing < 0.5 ? 2 * door.swing * door.swing : 1 - (-2 * door.swing + 2) ** 2 / 2;
+      for (const { s, pivot } of leaves) pivot.rotation.y = s * k * Math.PI / 2;
       if (away) hall.position.copy(away.position).sub(group.position);
       else hall.position.set(0, 2.3, 0.5);
       hall.color.set(away?.color ?? '#ffb066');

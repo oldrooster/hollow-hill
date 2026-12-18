@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { createHero } from './hero.js';
 import { clamp, lerp } from './noise.js';
-import { createPips } from './bars.js';
-import { HEARTS } from './health.js';
+import { createPips, createTag } from './bars.js';
+import { HEARTS, MOST } from './health.js';
 
 // Draws the other players. Their movements arrive about twelve times a second and are played back
 // slightly late, so there is always a next position to glide towards.
@@ -11,7 +11,8 @@ const DELAY = 170; // ms
 const NEAR = 20; // metres within which heroes are drawn in full detail
 const GAP = 80; // ms between updates from someone on the move
 
-export function createOthers({ scene, images, terrain, colliders, lampAt, loose }) {
+// `aura()` makes what a powered-up hero looks like; `burn(x, y, z)` leaves a flame behind one on a fire trail.
+export function createOthers({ scene, images, terrain, colliders, lampAt, loose, aura = null, burn = () => {} }) {
   const list = new Map();
   const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
@@ -20,13 +21,15 @@ export function createOthers({ scene, images, terrain, colliders, lampAt, loose 
       scene.remove(hero.root, hero.blob);
       hero.dispose();
     }
-    scene.remove(o.pips.sprite);
+    scene.remove(o.pips.sprite, o.tag.sprite);
     o.pips.dispose();
+    o.tag.dispose();
+    o.aura?.dispose();
     list.delete(o.key);
   };
-  const add = ({ id, hero, color, s }) => {
+  const add = ({ id, hero, color, s, name }) => {
     const o = {
-      key: id, full: createHero(images, hero, color), simple: createHero(images, hero, color, 0.35), near: null, trail: [], acts: [], size: 0, leaving: false, pips: createPips(HEARTS, '#e0463a'),
+      key: id, full: createHero(images, hero, color), simple: createHero(images, hero, color, 0.35), near: null, trail: [], acts: [], size: 0, leaving: false, pips: createPips(MOST, '#e0463a', HEARTS),
       body: { visual: new THREE.Vector3(), velocity: { y: 0 }, facing: 0, speed: 0, turnRate: 0, grounded: true, landed: 0, groundY: 0, groundNormal: new THREE.Vector3(0, 1, 0) },
     };
     // As the spiders see her: where she is, and whether she is still standing
@@ -36,7 +39,11 @@ export function createOthers({ scene, images, terrain, colliders, lampAt, loose 
       scene.add(h.root, h.blob);
     }
     o.pips.sprite.visible = false;
-    scene.add(o.pips.sprite);
+    o.tag = createTag(name || hero[0].toUpperCase() + hero.slice(1));
+    o.tag.sprite.visible = false;
+    o.aura = aura?.();
+    o.burnt = new THREE.Vector3(Infinity, 0, 0);
+    scene.add(o.pips.sprite, o.tag.sprite);
     list.set(id, o);
     if (s) move(id, s);
   };
@@ -106,6 +113,15 @@ export function createOthers({ scene, images, terrain, colliders, lampAt, loose 
         o.pips.sprite.visible = hp !== undefined && !o.leaving;
         if (hp !== undefined) o.pips.set(hp);
         o.pips.sprite.position.set(body.visual.x, body.visual.y + (hero.down ? 0.8 : 2.2), body.visual.z);
+        o.tag.sprite.visible = !o.leaving;
+        o.tag.sprite.position.set(body.visual.x, body.visual.y + (hero.down ? 1.1 : 2.5), body.visual.z);
+        // Powerups: the glow about her, and the flames she leaves on a fire trail
+        const mask = b.s[11] ?? 0;
+        o.aura?.update(dt, body.visual, o.leaving || hero.down ? 0 : mask);
+        if (mask & 8 && !hero.down && body.visual.distanceTo(o.burnt) > 0.9) {
+          o.burnt.copy(body.visual);
+          burn(body.visual.x, body.groundY, body.visual.z);
+        }
         hero.setLamplight(lampAt(body.visual), dt);
         const size = Math.max(0.001, o.size * (2 - o.size));
         hero.root.scale.setScalar(size);

@@ -37,7 +37,7 @@ export function createSkyPanel(cycle, ui, saveParam, changed) {
     length.blur();
   };
   addEventListener('keydown', (e) => {
-    if (e.code === 'KeyT' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.code === 'KeyT' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, select, textarea')) {
       cycle.setHour(cycle.hour + 1);
       changed();
     }

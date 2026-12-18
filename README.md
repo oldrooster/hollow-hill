@@ -48,6 +48,7 @@ Anyone who can open the game's address can join. The server stores nothing and a
 | Look | Click, then move the mouse (Esc frees it) | Drag on the right |
 | Zoom | Mouse wheel | not available |
 | Time of day | Clock button, top right, or T to skip an hour | Clock button, top right |
+| Open or shut the front door, wind the hall clock | E, when near | The button that appears |
 
 The archer shoots where the camera looks, aimed a little high so the arrow can drop. Look up for a
 longer shot. Arrows fly fast and leave a fading streak, and stay where they land for 30 seconds. The explorer swings her sword in a half-circle
@@ -68,28 +69,53 @@ nightfall each one shudders, bursts apart and turns into something that hunts yo
 | Summer | A bumblebee drifting about | A flying killer bee, spiked, with shark's teeth and a long stinger |
 | Autumn | A squirrel hopping about | A big skeletal squirrel with a burning tail, sharp teeth and long claws. It dashes about 5 m at a time, zig-zagging, and freezes between dashes |
 | Winter | A snowman, standing still | A cracked, rabid snowman that shuffles after you and throws snowballs |
-| Spring (also) | A little peach bunny, hopping | A huge, muscular grey bunny standing upright, with buck teeth and red eyes. It walks slowly, but leaps at you from up to 9 m away |
+| Spring (also) | A little peach bunny, hopping | A huge, muscular grey bunny standing upright, with buck teeth and red eyes. It walks (a little faster than the others) and leaps at you from up to 9 m away |
 
 In spring the herd is half fawns and half bunnies.
 
-"You are being hunted" shows briefly at nightfall and whenever another one appears at least 100 m
-away, every 30 seconds of night. Each night you get through without being caught brings them 5
-seconds sooner the next night, down to every 5 seconds. Hunters can't follow you down into the
+"You are being hunted" shows once, at nightfall. Then another one appears at least 100 m away every
+20 seconds of night. Each night after that they come 5 seconds sooner, down to every 5 seconds, then
+a second sooner each night, down to every 2. Hunters can't follow you down into the
 tunnels, though they wait above. Hunters come in three strengths: half have 3 hit points; some have
 4, with a light red shade, 1.2 times the size and 1.2 times the speed; and some have 5, a deeper red,
 1.5 times the size and 1.3 times the speed. A star or a sword cut takes 1 hit point, an arrow 2 and a
 pumpkin 3 (to everything in the splat), and the blow that finishes one earns a point. A blow,
-snowball or web that lands costs a heart. With no hearts left you fall, and a few seconds later you
+snowball or web that lands costs a heart, or two from one of the strongest (5 hit point) creatures. With no hearts left you fall, and a few seconds later you
 get up at the start with full hearts. At dawn they turn back, and 10 more animals wander onto the
 island for each player, so the herd grows day by day (up to 80 for each player).
 
-On the start screen, **Day** sets how long a full day and night lasts. **Friendly** keeps the
+On the start screen you can give your name (others in the world see it over your head and in the
+tally) and choose how many **Nights** the game lasts (5 unless you choose 3, 7 or 10). At the dawn
+after the last night the game ends with a podium for the top three, scored as kills less 5 for each
+death. You can then play again or keep exploring, unharmed. **Day** sets how long a full day and night lasts. **Friendly** keeps the
 animals as they are all night (no hunters, no hearts, no spiders). **Madness** is the opposite: the
 herd mixes all five kinds of animal, and at every count one of each kind of hunter appears. Each
 dawn brings 5 of each kind for each player (up to 120).
 
 Each animal belongs to one player: the first player in a world brings the herd, and night-time
 creatures hunt the player whose game made them. Friends see them all and can fight them too.
+
+In the mansion's hall, the grandfather clock can wind the day on to nightfall (it asks first), for
+when you want to get straight to the fighting. The front door can be opened and shut, and a shut
+door keeps creatures out too.
+
+### Powerups
+
+Every 20 seconds of night a bolt of light strikes somewhere on the island, often near a player, and
+leaves a powerup glowing in a column of light. Walk into one to use it. They stay until taken or
+until dawn, and everyone in the world sees the same ones.
+
+| Powerup | What it does |
+| --- | --- |
+| Speed boost | Walk and run twice as fast, for 60 seconds |
+| Stronger hits | Double damage, for 60 seconds |
+| Swift weapons | Bow, sword, slingshot or stars twice as fast, for 60 seconds |
+| Fire trail | Leaves flames behind you for 60 seconds; each burns for 5 seconds, doing 1 damage a second to creatures in it |
+| Invulnerability | Nothing can hurt you, for 60 seconds |
+| Extra heart | +1 heart, up to 7 |
+| Shield | Takes the next hit instead of you, up to 3 |
+
+Falling loses all your powerups and shields.
 
 ### The brood mother
 
@@ -171,6 +197,7 @@ This makes them seamless and keeps only their surface detail. Colours come from 
 | `src/creature.js` | The day-to-night change, gore, snowballs, wandering and hunting, friends' copies |
 | `src/creature-spring.js`, `-summer.js`, `-autumn.js`, `-winter.js`, `-bunny.js` | Each animal and what it becomes |
 | `src/creature-spider.js` | The brood mother and her spiderlings, and their webs |
+| `src/powerups.js` | Bolts of light, powerups, the fire trail, and the glow around a powered-up hero |
 | `src/creature-kit.js` | Shapes shared by the creatures |
 | `src/health.js`, `src/bars.js` | Hearts in the corner, and hit-point pips over heads |
 | `src/player.js` | Movement, jumping, follow camera |

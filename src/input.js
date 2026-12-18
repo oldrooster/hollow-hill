@@ -104,6 +104,7 @@ export function createInput(canvas, ui) {
     }, { passive: false });
 
   state.enable = () => (enabled = true);
+  state.disable = () => { enabled = false; release(); };
   state.acted = () => (pressed = 0); // the tap has been used
   state.poll = (dt) => {
     const on = (...c) => (c.some((k) => keys.has(k)) ? 1 : 0);

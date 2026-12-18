@@ -20,7 +20,8 @@ import { createNet } from './net.js';
 import { createOthers } from './others.js';
 import { createArrows } from './arrows.js';
 import { createHunters, createStrangers, HERD_KINDS, SEASON_KINDS } from './creature.js';
-import { createHealth, HEARTS } from './health.js';
+import { createHealth, HEARTS, MOST } from './health.js';
+import { createPowerups, createFire, createAura, POWERS, TIMED, MOST_SHIELDS, FIRE_LIFE, maskOf, iconCanvas } from './powerups.js';
 import { createTunnels } from './tunnels.js';
 
 const $ = (id) => document.getElementById(id);
@@ -42,14 +43,20 @@ const titled = (word) => word[0].toUpperCase() + word.slice(1);
 
 // The start screen's "Join" buttons, one for each world with someone in it
 function offerWorlds(worlds, join) {
-  $('join').replaceChildren(...worlds.map(({ seed, season, heroes }) => {
+  $('join').replaceChildren(...worlds.map(({ seed, season, heroes, names = [] }) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `Join world ${seed}` });
-    const here = heroes.length === 1 ? `${titled(heroes[0])} is playing` : `${heroes.length} players`;
+    const here = heroes.length === 1 ? `${names[0] || titled(heroes[0])} is playing` : `${heroes.length} players`;
     b.append(Object.assign(document.createElement('small'), { textContent: `${here} · ${titled(season)}` }));
     b.onclick = () => join(seed, season);
     return b;
   }));
 }
+
+// The name the player gave on the start screen, kept for next time
+const NAME_KEY = 'hollow-hill-name';
+const tidyName = (v) => [...String(v ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').replace(/\s+/g, ' ').trim()].slice(0, 16).join('');
+const savedName = () => { try { return tidyName(localStorage.getItem(NAME_KEY)); } catch { return ''; } };
+const shownName = (p) => p.name || titled(p.hero);
 
 let huntedTimer;
 function hunted() {
@@ -113,18 +120,19 @@ async function start() {
       names.clear();
       elders.clear();
       tallies.clear();
-      for (const p of players) { names.set(p.id, p.hero); elders.add(p.id); others.add(p); if (p.s) tallied(p.id, p.s); }
+      for (const p of players) { names.set(p.id, shownName(p)); elders.add(p.id); others.add(p); if (p.s) tallied(p.id, p.s); }
       company();
     },
     joined(p) {
-      names.set(p.id, p.hero);
+      names.set(p.id, shownName(p));
       others.add(p);
-      notice(`${titled(p.hero)} joined`);
+      notice(`${shownName(p)} joined`);
       strengthen();
+      greet();
       company();
     },
     left(id) {
-      if (names.has(id)) notice(`${titled(names.get(id))} left`);
+      if (names.has(id)) notice(`${names.get(id)} left`);
       strangers?.forget(id);
       others.remove(id);
       names.delete(id);
@@ -138,7 +146,13 @@ async function start() {
     move: (id, s) => { others.move(id, s); tallied(id, s); },
     act: (id, k, a) => others.act(id, k, a),
     time: (hour, daySeconds) => panel?.follow(hour, daySeconds),
+    power: (m) => (m.took ? powerups?.remove(m.i) : powerups?.strike(m.i, m.k, m.x, m.z, m.quiet === 1)),
+    door: (open) => mansion?.door.set(open),
   });
+  let powerups = null, mansion = null;
+  // Someone new arrives: whoever moves the creatures tells them about the powerups lying about, and
+  // anyone tells them the door is shut.
+  let greet = () => {};
 
   // The season shapes the whole world, so switching rebuilds it with the same seed.
   for (const button of document.querySelectorAll('[data-season]')) {
@@ -178,7 +192,7 @@ async function start() {
   const terrain = createTerrain(noise, rng, images, seed);
   const tunnels = createTunnels(terrain.tunnels, terrain, colliders);
   scene.add(tunnels.group);
-  const mansion = createMansion(rng, colliders, images);
+  mansion = createMansion(rng, colliders, images);
   const beach = createBeachHouse(terrain.site, terrain, mansion.materials, colliders);
   mansion.setCabinLamps(beach.lamps);
   scene.add(...beach.objects);
@@ -277,9 +291,13 @@ async function start() {
   const lampAt = (p) => (beach.contains(p) || tree.contains(p) || upstairs(p) ? 0.6 + 0.4 * cycle.light.lamps : 0.45 * tunnels.depth(p));
   // --- Fawns and hunters ---
   // The walk begins with HERD fawns about the island. At night they turn into creatures and hunt her,
-  // and every HUNT seconds of night another creature appears at least 100 m away. ?hunt=0 means no
-  // creatures at all, and ?herd= sets how many fawns there are to begin with.
-  const HUNT = numberParam(params, 'hunt', 30, 0, 3600), QUICKEST = Math.min(HUNT, 5), HERD = HUNT > 0 ? numberParam(params, 'herd', 10, 0, 16) : 0;
+  // and every HUNT seconds of night another creature appears at least 100 m away. Each night after
+  // that they come 5 seconds sooner, down to every 5 seconds, then a second sooner, down to every 2.
+  // ?hunt=0 means no creatures at all, and ?herd= sets how many fawns there are to begin with.
+  const HUNT = numberParam(params, 'hunt', 20, 0, 3600), HERD = HUNT > 0 ? numberParam(params, 'herd', 10, 0, 16) : 0;
+  const sooner = (s) => Math.min(s, s > 5 ? Math.max(5, s - 5) : Math.max(2, s - 1));
+  // How many nights the game lasts. At the dawn after the last one, everyone's tally goes on a podium.
+  let NIGHTS = numberParam(params, 'nights', 5, 1, 99), over = false;
   const FAR = 100;
   // Madness: every season's animals at once, and one of each comes at every count.
   let madness = params.get('madness') === '1';
@@ -294,8 +312,10 @@ async function start() {
   // A hit on a creature: ours to count, or passed to the player it is hunting.
   // The blow that finishes one off earns a point.
   let score = 0, kills = 0, deaths = 0;
-  const strike = (c, n) => {
+  // A strength powerup doubles every blow; burning (`plain`) stays at 1 a second.
+  const strike = (c, n, plain = false) => {
     if (!c.alive) return;
+    if (!plain && timers.strength > 0) n *= 2;
     const fells = c.hp <= n;
     if (c.owner === undefined) hunters.hurtCreature(c, n);
     else {
@@ -313,10 +333,20 @@ async function start() {
     $('score').classList.add('pop');
   };
   // A blow that lands costs a heart, and knocks her back and off her feet a little.
+  // The strongest creatures, with five hit points, take two hearts a blow. A shield takes the blow
+  // instead (and so `harm` answers false, as if it missed), and nothing gets through while she is invulnerable.
   const harm = (c, knock = true) => {
-    if (!health.alive || guard > 0 || !playing) return false;
+    if (!health.alive || guard > 0 || !playing || over || timers.invulnerable > 0) return false;
     guard = 0.8; // a moment to get away before the next one counts
-    health.set(health.hp - 1);
+    if (shields > 0) {
+      shields--;
+      showShields();
+      $('blocked').classList.add('on');
+      setTimeout(() => $('blocked').classList.remove('on'), 160);
+      notice(shields ? `Your shield took the blow (${shields} left)` : 'Your shield took the blow. No shields left');
+      return false;
+    }
+    health.set(health.hp - (c?.tier === 2 && !c.kind?.spider ? 2 : 1));
     $('hurt').classList.add('on');
     setTimeout(() => $('hurt').classList.remove('on'), 120);
     if (knock) {
@@ -342,14 +372,19 @@ async function start() {
     notice('Caught in a web! Slowed for 5 seconds');
   };
   const getUp = () => {
-    // Any creature waiting by the start is sent far off again.
+    // Any creature waiting by the start is sent far off again, unless it is still busy with another
+    // player. The brood mother and her spiders stay where they are.
+    const busy = (c) => others.players().some((p) => p.alive && Math.hypot(p.position.x - c.position.x, p.position.z - c.position.z) < 40);
     for (const c of hunters.list) {
-      if (c.form < 1 || Math.hypot(c.position.x - start.x, c.position.z - start.z) > 60) continue;
+      if (c.form < 1 || c.kind.spider || c.dying >= 0 || Math.hypot(c.position.x - start.x, c.position.z - start.z) > 60 || busy(c)) continue;
       const spot = landSpot(start, FAR, FAR + 60);
       if (spot) c.position.set(spot[0], terrain.heightAt(...spot), spot[1]);
     }
     huntClock = 0;
     health.set(HEARTS);
+    for (const k of Object.keys(timers)) timers[k] = 0; // powerups are lost with the fall, shields too
+    shields = 0;
+    showShields();
     hero.down = false;
     player.slowed = 0;
     player.position.set(start.x, terrain.heightAt(start.x, start.z), start.z);
@@ -392,17 +427,17 @@ async function start() {
     if (dark === hunters.night) return;
     hunters.setNight(dark);
     huntClock = 0;
-    if (dark) { nights++; slain = false; woke = false; }
-    if (dark && playing && hunters.list.length) hunted();
-    // Getting through a night without being caught makes the next one come on faster.
+    if (dark) { nights++; slain = false; woke = false; boltClock = 3; }
+    if (dark && playing && !over) hunted(); // once, as night falls
     if (dark) { caught = false; sawNight = playing; return; }
-    if (!sawNight || !playing || HUNT <= 0) return;
+    // Dawn: the powerups fade with the dark.
+    powerups.clear();
+    if (!sawNight || !playing || HUNT <= 0 || over) return;
     sawNight = false;
+    if (nights >= NIGHTS) return finish();
     dawnHerd();
-    if (!caught) {
-      every = Math.max(QUICKEST, every - 5);
-      notice(`You made it through the night. Next night they come every ${every} seconds`);
-    }
+    every = sooner(every);
+    notice(`${caught ? 'Dawn at last' : 'You made it through the night'}. Next night they come every ${every} seconds`);
   };
   const dawnHerd = () => {
     const arrivals = madness ? kinds.flatMap((k) => Array(DAWN_MAD).fill(k)) : Array.from({ length: DAWN }, (_, i) => ours(i));
@@ -454,20 +489,19 @@ async function start() {
     if (HUNT > 0) watchNight();
     watchBoss();
     if (!playing) return;
+    strikeBolts(dt);
     guard -= dt;
     if (!health.alive) {
       if ((downFor -= dt) <= 0) getUp();
       return;
     }
-    if (HUNT <= 0 || !hunters.night || (huntClock += dt) < every) return;
+    if (over || HUNT <= 0 || !hunters.night || (huntClock += dt) < every) return;
     huntClock = 0;
-    let came = 0;
     for (const kind of madness ? kinds : [ours(Math.floor(Math.random() * SEASON_KINDS.length))]) {
       if (hunters.list.filter((c) => c.dying < 0 && !c.kind.spider).length >= most()) break;
       const spot = spawnSpot();
-      if (spot) { hunters.spawn(spot, 1, kind); came++; }
+      if (spot) hunters.spawn(spot, 1, kind);
     }
-    if (came) hunted();
   };
   // The sword hits anything close in front of her, once a cut.
   const swordHits = () => {
@@ -491,10 +525,201 @@ async function start() {
   hunters = createHunters({ scene, terrain, colliders, prey: player, onHit: punched, players, tunnels, onWeb: webbed });
   strangers = createStrangers(scene, terrain, { prey: player, alive: () => player.alive, onHit: punched, onWeb: webbed, floorUnder: tunnels.floorUnder });
 
+  // --- Powerups ---
+  // Every BOLT_EVERY seconds of night a bolt of light strikes somewhere on the island (often near
+  // a player) and leaves a powerup. Whoever moves the creatures sends the bolts, so all see the same.
+  const BOLT_EVERY = 20, MOST_LYING = 30;
+  powerups = createPowerups(scene, (x, z) => terrain.heightAt(x, z));
+  const fire = createFire(scene), aura = createAura(scene), burnt = new THREE.Vector3(Infinity, 0, 0);
+  const timers = Object.fromEntries(TIMED.map((p) => [p.key, 0])); // seconds left of each
+  let shields = 0, boltClock = 3;
+  const strikeBolts = (dt) => {
+    if (!hunters.night || !host() || over || (boltClock -= dt) > 0) return;
+    boltClock = BOLT_EVERY;
+    if (powerups.count >= MOST_LYING) return;
+    const up = players().filter((p) => p.alive), near = up.length && Math.random() < 0.6 ? up[Math.floor(Math.random() * up.length)].position : null;
+    const spot = near ? landSpot(near, 12, 60) : landSpot({ x: 0, z: 0 }, 0, 170);
+    if (!spot) return;
+    const id = Math.floor(Math.random() * 2 ** 31), kind = Math.floor(Math.random() * POWERS.length);
+    powerups.strike(id, kind, spot[0], spot[1]);
+    net.power(id, kind, spot[0], spot[1]);
+  };
+  greet = () => {
+    if (host()) for (const [i, k, x, z] of powerups.ids()) net.power(i, k, x, z, true);
+    if (!mansion.door.open) net.door(false);
+  };
+  const icons = new Map();
+  const iconImg = (kind) => {
+    if (!icons.has(kind)) icons.set(kind, iconCanvas(kind, 64).toDataURL());
+    return Object.assign(new Image(), { src: icons.get(kind), alt: '' });
+  };
+  const showShields = () => $('shields').replaceChildren(...Array.from({ length: shields }, () => iconImg(6)));
+  let shownEffects = '';
+  const showEffects = () => {
+    const on = TIMED.filter((p) => timers[p.key] > 0), line = on.map((p) => p.key + Math.ceil(timers[p.key])).join();
+    if (line === shownEffects) return;
+    shownEffects = line;
+    $('effects').replaceChildren(...on.map((p) => {
+      const chip = document.createElement('div');
+      chip.style.setProperty('--tint', p.color);
+      chip.title = p.name;
+      chip.classList.toggle('ending', timers[p.key] < 10);
+      chip.append(iconImg(POWERS.indexOf(p)), `${Math.ceil(timers[p.key])}s`);
+      return chip;
+    }));
+  };
+  // Walking into one: it is used up at once.
+  const take = ({ id, kind }) => {
+    net.took(id);
+    const p = POWERS[kind];
+    if (p.key === 'heart') {
+      if (health.hp >= MOST) notice('Extra heart, but your hearts are already full');
+      else { health.set(health.hp + 1); notice(`Extra heart! ${health.hp} hearts`); }
+    } else if (p.key === 'shield') {
+      if (shields >= MOST_SHIELDS) notice(`Shield, but you already carry ${MOST_SHIELDS}`);
+      else { shields++; showShields(); notice(`Shield! It ${p.says} (${shields} of ${MOST_SHIELDS})`); }
+    } else {
+      timers[p.key] = p.time;
+      notice(`${p.name}! ${p.says[0].toUpperCase()}${p.says.slice(1)}`);
+    }
+    $('glow').style.setProperty('--tint', p.color);
+    $('glow').classList.add('on');
+    setTimeout(() => $('glow').classList.remove('on'), 140);
+  };
+  // Each frame: the clocks run down, and fire is left and burns.
+  const powerUp = (dt) => {
+    const got = powerups.update(dt, playing && health.alive && !over ? player.position : null);
+    if (got) take(got);
+    for (const k of Object.keys(timers)) timers[k] = Math.max(0, timers[k] - dt);
+    player.boost = timers.speed > 0 ? 2 : 1;
+    hero.haste = timers.swift > 0 ? 2 : 1;
+    if (timers.fire > 0 && health.alive && player.position.distanceTo(burnt) > 0.8) {
+      burnt.copy(player.position);
+      fire.drop(player.position.x, player.groundY, player.position.z, true);
+    }
+    fire.update(dt, time);
+    for (const p of fire.patches) {
+      if (!p.harmful || p.age > FIRE_LIFE - 0.5) continue;
+      for (const c of creatures()) {
+        if (!c.alive || time - (c.burnt ?? -9) < 1) continue;
+        const dx = c.position.x - p.x, dz = c.position.z - p.z, r = 0.8 + c.hit.r;
+        if (dx * dx + dz * dz < r * r && Math.abs(c.position.y - p.y) < 1.6) { c.burnt = time; strike(c, 1, true); }
+      }
+    }
+    aura.update(dt, player.visual, health.alive ? maskOf(timers, shields) : 0, !rig.close);
+    showEffects();
+  };
+
+  // --- Things to use: the front door, and the clock in the hall ---
+  const CLOCK = new THREE.Vector3(2.3, FLOOR, 4.75), NIGHTFALL = 19;
+  let usable = null, shownUse = '', answer = null;
+  const findUsable = () => {
+    const p = player.position, d = mansion.door.at;
+    if (!playing || !health.alive || over || !$('ask').hidden || Math.abs(p.y - FLOOR) > 1.2) return null;
+    if (Math.hypot(p.x - CLOCK.x, p.z - CLOCK.z) < 1.4 && isInside(p)) return 'clock';
+    if (Math.hypot(p.x - d.x, p.z - d.z) < 2.2) return 'door';
+    return null;
+  };
+  const ask = (text, yes) => {
+    $('ask-text').textContent = text;
+    $('ask').hidden = false;
+    answer = yes;
+    document.exitPointerLock?.();
+    input.disable();
+    $('ask-yes').focus();
+  };
+  const closeAsk = (ok) => {
+    if ($('ask').hidden) return;
+    $('ask').hidden = true;
+    input.enable();
+    document.activeElement?.blur();
+    if (ok) answer?.();
+    answer = null;
+  };
+  $('ask-yes').onclick = () => closeAsk(true);
+  $('ask-no').onclick = () => closeAsk(false);
+  const use = () => {
+    if (usable === 'door') {
+      const open = !mansion.door.open;
+      mansion.door.set(open);
+      net.door(open);
+    } else if (usable === 'clock') {
+      if (cycle.uniforms.uSun.value.y < -0.01) return notice('It is already night. The clock ticks on.');
+      ask('Wind the clock on to nightfall? The creatures will come out to hunt.', () => {
+        cycle.setHour(NIGHTFALL);
+        params.set('time', String(NIGHTFALL));
+        history.replaceState(null, '', `?${params}`);
+        panel.update();
+        net.setTime(cycle.hour, cycle.daySeconds);
+        notice('The clock strikes, and night comes on…');
+      });
+    }
+  };
+  addEventListener('keydown', (e) => {
+    if (e.target.closest?.('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (!$('ask').hidden) {
+      if (e.code === 'Escape' || e.code === 'KeyN') closeAsk(false);
+      else if (e.code === 'KeyY') closeAsk(true);
+      return;
+    }
+    if (e.code === 'KeyE' && usable) { e.preventDefault(); use(); }
+  });
+  $('use').onclick = (e) => {
+    if (e.detail > 0) $('use').blur();
+    if (usable) use();
+  };
+  const showUse = () => {
+    usable = findUsable();
+    const label = usable === 'door' ? (mansion.door.open ? 'Close the door' : 'Open the door') : usable === 'clock' ? 'Wind the clock' : '';
+    if (label === shownUse) return;
+    shownUse = label;
+    $('use-label').textContent = label;
+    $('use').classList.toggle('on', Boolean(label));
+  };
+
+  // --- The end: a podium for the best three, scored on kills less 5 for each death ---
+  let myName = '';
+  const finish = () => {
+    over = true;
+    document.exitPointerLock?.();
+    input.disable();
+    closeAsk(false);
+    const board = [{ name: myName || 'You', you: true, kills, deaths },
+      ...[...tallies].filter(([id]) => names.has(id)).map(([id, [k, d]]) => ({ name: names.get(id), kills: k, deaths: d }))];
+    for (const r of board) r.score = r.kills - 5 * r.deaths;
+    board.sort((a, b) => b.score - a.score || b.kills - a.kills || a.deaths - b.deaths);
+    const line = (r) => `${r.kills} ${r.kills === 1 ? 'kill' : 'kills'} · ${r.deaths} ${r.deaths === 1 ? 'death' : 'deaths'}`;
+    $('podium-note').textContent = `${NIGHTS} ${NIGHTS === 1 ? 'night' : 'nights'} survived. Score: kills, less 5 for each death.`;
+    $('steps').replaceChildren(...[[1, 'second', '2'], [0, 'first', '1'], [2, 'third', '3']].map(([i, place, n]) => {
+      const r = board[i], step = document.createElement('div');
+      step.className = `step ${place}${r ? '' : ' empty'}`;
+      const who = Object.assign(document.createElement('div'), { className: `who${r?.you ? ' you' : ''}`, textContent: r ? r.name + (r.you && myName ? ' (you)' : '') : '—' });
+      const score = Object.assign(document.createElement('div'), { className: 'score', textContent: r ? r.score : '' });
+      const sum = Object.assign(document.createElement('div'), { className: 'sum', textContent: r ? line(r) : '' });
+      const block = Object.assign(document.createElement('div'), { className: 'block', textContent: n });
+      step.append(who, score, sum, block);
+      return step;
+    }));
+    $('rest').replaceChildren(...board.slice(3).map((r, i) => {
+      const li = document.createElement('li');
+      if (r.you) li.className = 'you';
+      li.append(`${i + 4}. ${r.name}`, Object.assign(document.createElement('span'), { textContent: `${r.score} (${line(r)})` }));
+      return li;
+    }));
+    $('podium').hidden = false;
+    $('again').focus();
+  };
+  $('again').onclick = () => location.reload();
+  $('roam').onclick = () => {
+    $('podium').hidden = true;
+    input.enable();
+    notice('The nights are over. Wander as you like; nothing can hurt you now.');
+  };
+
   const arrows = createArrows({ scene, terrain, solids: [...beach.objects, mansion.group, tree.group, nature.group, tunnels.huts], creatures, struck: (c, damage) => strike(c, damage) });
   // An arrow or a pumpkin leaving a bow or slingshot; only the player's own can do harm.
   const loose = (nock, { yaw, rise }, kind = 'arrow', mine = false) => arrows.fire(nock, yaw, rise, mine, kind);
-  others = createOthers({ scene, images, terrain, colliders, lampAt, loose });
+  others = createOthers({ scene, images, terrain, colliders, lampAt, loose, aura: () => createAura(scene), burn: (x, y, z) => fire.drop(x, y, z, false) });
 
   // The bow, sword, slingshot or stars. Shots go where the camera looks, aimed a little high to allow
   // for their drop: arrows and stars fly flat and fast, pumpkins need more lift.
@@ -512,6 +737,7 @@ async function start() {
       net.act(0, yaw, rise);
     }
     player.aim = hero.aiming ? yaw : null;
+    player.attacking = !!hero.attacking;
   };
 
   // Puts the hero down next to another player, on the same level and on the same side of any wall.
@@ -620,6 +846,19 @@ async function start() {
     markDay();
   };
   markDay();
+  const nightButtons = [...document.querySelectorAll('[data-nights]')];
+  const markNights = () => nightButtons.forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.nights) === NIGHTS)));
+  for (const b of nightButtons) b.onclick = () => {
+    NIGHTS = Number(b.dataset.nights);
+    params.set('nights', b.dataset.nights);
+    history.replaceState(null, '', `?${params}`);
+    markNights();
+  };
+  markNights();
+  $('name').value = savedName();
+  // Kept as it is typed: joining a world reloads the page.
+  $('name').addEventListener('input', () => { try { localStorage.setItem(NAME_KEY, tidyName($('name').value)); } catch { /* private browsing */ } });
+  $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('name').blur(); } });
   const markFriendly = () => {
     $('friendly').setAttribute('aria-pressed', String(friendly));
     document.body.classList.toggle('friendly', friendly);
@@ -655,9 +894,13 @@ async function start() {
     $('boss-fill').style.width = `${(100 * boss.hp) / Math.max(1, boss.most)}%`;
     $('boss-hp').textContent = line;
   };
+  const showNights = () => {
+    const line = playing && nights > 0 && HUNT > 0 && !friendly ? `Night ${Math.min(nights, NIGHTS)} of ${NIGHTS}` : '';
+    if ($('night-count').textContent !== line) $('night-count').textContent = line;
+  };
   let tallyClock = 0, shownTally = '';
   const showTally = () => {
-    const rows = [['You', kills, deaths], ...[...tallies].filter(([id]) => names.has(id)).map(([id, [k, d]]) => [titled(names.get(id)), k, d])];
+    const rows = [['You', kills, deaths], ...[...tallies].filter(([id]) => names.has(id)).map(([id, [k, d]]) => [names.get(id), k, d])];
     const line = JSON.stringify(rows);
     if (line === shownTally) return;
     shownTally = line;
@@ -698,8 +941,10 @@ async function start() {
     // Hunters can't follow her underground: they wait above, staring.
     const hidden = tunnels.depth(player.position) > 0.5;
     hunters.update(dt, playing && health.alive && !hidden, playing && health.alive);
+    powerUp(dt);
+    showUse();
     showBoss();
-    if ((tallyClock -= dt) <= 0) { tallyClock = 0.5; showTally(); }
+    if ((tallyClock -= dt) <= 0) { tallyClock = 0.5; showTally(); showNights(); }
     $('webbed').classList.toggle('on', player.slowed > 0);
     strangers.update(dt);
     if (!hidden) footprints?.update(dt, player);
@@ -737,13 +982,14 @@ async function start() {
     sky.position.copy(camera.position);
     water.position.set(camera.position.x, 0, camera.position.z);
     lightWorld();
+    renderer.toneMappingExposure = 0.92 * (1 + powerups.flash * 0.7 * (1 - gloom)); // the lightning lights up the sky
   };
   const frame = (now) => {
     const raw = (now - last) / 1000;
     last = now;
     if (playing && !panel.holding) cycle.advance(Math.min(raw, 0.25));
     panel.update();
-    tick(Math.min(raw, 0.05));
+    tick(clamp(raw, 0, 0.05)); // the first frame's timestamp can come before `last`
     renderer.render(scene, camera);
     if (playing && !document.hidden) watchSpeed(raw);
   };
@@ -758,14 +1004,16 @@ async function start() {
   $('chooser').hidden = false;
   const round = (n, places) => Number(n.toFixed(places));
   const state = () => [round(player.visual.x, 2), round(player.visual.y, 2), round(player.visual.z, 2), round(player.facing, 2),
-    round(player.speed, 1), player.grounded ? 1 : 0, round(player.velocity.y, 1), round(player.turnRate, 1), health.hp, Math.min(kills, 1999), Math.min(deaths, 1999)];
+    round(player.speed, 1), player.grounded ? 1 : 0, round(player.velocity.y, 1), round(player.turnRate, 1), health.hp, Math.min(kills, 1999), Math.min(deaths, 1999), maskOf(timers, shields)];
   let begun = false;
   begin = async (join) => {
     if (begun) return;
     begun = true;
     const { name, color } = chosenHero(params);
+    myName = tidyName($('name').value);
+    try { localStorage.setItem(NAME_KEY, myName); } catch { /* private browsing */ }
     $('act-label').textContent = { archer: 'Shoot', explorer: 'Swing', gardener: 'Fling', ninja: 'Throw' }[name];
-    const reply = net.enter({ seed, season: SEASON, hero: name, color, state, clock: () => ({ hour: cycle.hour, day: cycle.daySeconds }) });
+    const reply = net.enter({ seed, season: SEASON, hero: name, name: myName || undefined, color, state, clock: () => ({ hour: cycle.hour, day: cycle.daySeconds }) });
     const friend = join && (await reply)?.find((p) => p.s);
     playing = true;
     frameTitle();
@@ -790,7 +1038,7 @@ async function start() {
   if (joining) begin(true);
 
   // Handles for automated checks and tinkering in the console; only with ?debug
-  if (params.has('debug')) window.game = { get hero() { return hero; }, others, arrows, hunters, strangers, health, spawnSpot, landSpot, hunted, get huntClock() { return huntClock; }, get every() { return every; }, kinds, tunnels, net, beach, get boss() { return boss; }, get nights() { return nights; }, get score() { return score; }, get tally() { return [kills, deaths]; }, host, tree, mansion, THREE, scene, camera, renderer, player, rig, terrain, colliders, tick, sun, cycle };
+  if (params.has('debug')) window.game = { get hero() { return hero; }, others, arrows, hunters, strangers, health, spawnSpot, landSpot, hunted, get huntClock() { return huntClock; }, get every() { return every; }, kinds, tunnels, net, beach, get boss() { return boss; }, get nights() { return nights; }, get score() { return score; }, get tally() { return [kills, deaths]; }, powerups, aura, timers, get shields() { return shields; }, set shields(n) { shields = n; showShields(); }, fire, take, finish, get over() { return over; }, get usable() { return usable; }, use, closeAsk, set nightsWanted(n) { NIGHTS = n; }, host, tree, mansion, THREE, scene, camera, renderer, player, rig, terrain, colliders, tick, sun, cycle };
 }
 
 function fail(message) {

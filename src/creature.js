@@ -276,7 +276,8 @@ export function createHunters({ scene, terrain, colliders, prey, onHit, players 
     c.hp = Math.max(0, c.hp - n);
     c.hurt = 0;
     c.model.pips.set(c.hp);
-    if (c.attack >= 0 && c.attack < c.kind.night.wind) c.attack = -1; // a hit spoils its swing
+    // A hit spoils its swing, except the brood mother's: she shrugs off blows and keeps on fighting.
+    if (!c.kind.boss && c.attack >= 0 && c.attack < c.kind.night.wind) c.attack = -1;
     if (c.hp === 0) { c.dying = 0; c.attack = -1; }
   };
 
@@ -469,7 +470,7 @@ export function createHunters({ scene, terrain, colliders, prey, onHit, players 
     }
     if (!best) { c.facing += dt * 0.12; return 0; }
     c.facing += turnTo(c.facing, Math.atan2(best.position.x - c.position.x, best.position.z - c.position.z)) * damp(2, dt);
-    if (c.rest <= 0 && c.hurt > 0.25) {
+    if (c.rest <= 0) {
       const lead = nearest < N.bites ? 0 : (nearest / N.webs.speed + N.strike) * 0.6;
       aim.copy(best.position).addScaledVector(best.velocity, lead);
       c.aimYaw = Math.atan2(aim.x - c.position.x, aim.z - c.position.z);

@@ -230,6 +230,8 @@ function swinging({ root, hips, torso, head, armR, sword, sheath }) {
     hold: false, aim: null, aiming: false,
     get busy() { return stage !== 'rest'; },
     get cutting() { return stage === 'cut'; },
+    // Sword out and swinging: she can only walk, as the others do while they shoot. Putting it away frees her.
+    get attacking() { return stage !== 'rest' && stage !== 'sheathe'; },
     get cuts() { return cuts; },
     // A new press lines up the next cut. A button just held down repeats only once she has held her
     // guard for the pause, so one press is one cut.
